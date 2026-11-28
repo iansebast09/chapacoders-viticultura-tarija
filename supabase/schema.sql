@@ -42,16 +42,47 @@ create index if not exists parcelas_productor_id_idx
   on public.parcelas (productor_id);
 
 -- ---------------------------------------------------------------------
+-- Jerarquía territorial: terrenos (cada productor puede tener varios)
+-- ---------------------------------------------------------------------
+create table if not exists public.terrenos (
+  id                 uuid primary key default gen_random_uuid(),
+  productor_id       uuid not null references public.perfiles (id) on delete cascade,
+  nombre             text not null,
+  zona               text,
+  poligono           jsonb not null,           -- [[lat, lng], ...]
+  hectareas_totales  numeric not null,
+  centro_lat         double precision,
+  centro_lng         double precision,
+  created_at         timestamptz not null default now()
+);
+
+create index if not exists terrenos_productor_id_idx
+  on public.terrenos (productor_id);
+
+-- Cada parcela es una porción de un terreno. Las columnas admiten NULL para
+-- conservar las parcelas registradas antes de este cambio (solo un punto).
+alter table public.parcelas
+  add column if not exists terreno_id uuid references public.terrenos (id) on delete cascade;
+alter table public.parcelas
+  add column if not exists poligono jsonb;     -- [[lat, lng], ...]
+alter table public.parcelas
+  add column if not exists color text default '#722F37';
+
+create index if not exists parcelas_terreno_id_idx
+  on public.parcelas (terreno_id);
+
+-- ---------------------------------------------------------------------
 -- Seguridad del MVP: RLS desactivado
 -- ---------------------------------------------------------------------
 alter table public.perfiles disable row level security;
+alter table public.terrenos disable row level security;
 alter table public.parcelas disable row level security;
 
 -- Sin RLS, los GRANT son la única barrera: solo usuarios con sesión
 -- pueden leer o escribir. La clave pública sin sesión (anon) no accede.
-revoke all on public.perfiles, public.parcelas from anon;
+revoke all on public.perfiles, public.terrenos, public.parcelas from anon;
 grant select, insert, update, delete
-  on public.perfiles, public.parcelas to authenticated;
+  on public.perfiles, public.terrenos, public.parcelas to authenticated;
 
--- Refresca la caché de la API para que las tablas aparezcan de inmediato.
+-- Refresca la caché de la API para que los cambios aparezcan de inmediato.
 notify pgrst, 'reload schema';

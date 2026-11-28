@@ -1,45 +1,34 @@
+import L from 'leaflet'
 import { LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import {
-  MapContainer,
-  Marker,
-  Popup,
-  TileLayer,
-  useMapEvents,
-} from 'react-leaflet'
+import MapaOferta from '../components/bodega/MapaOferta.jsx'
 import Encabezado from '../components/Encabezado.jsx'
 import { useAuth } from '../context/useAuth.js'
-import {
-  CAPA_MAPA,
-  CENTRO_TARIJA,
-  formatearNumero,
-} from '../lib/constantes.js'
+import { formatearNumero } from '../lib/constantes.js'
 import { mensajeDeError } from '../lib/errores.js'
 import { supabase } from '../lib/supabase.js'
+import { esPoligonoValido } from '../utils/geoUtils.js'
 
 // Privacidad por diseño: la bodega consulta únicamente datos comerciales.
-const COLUMNAS_COMERCIALES = `
-  id, nombre, variedad, hectareas, produccion_estimada_kg, lat, lng,
+const COLUMNAS_PARCELA = `
+  id, terreno_id, nombre, variedad, hectareas, produccion_estimada_kg,
+  lat, lng, poligono, color,
+  productor:perfiles ( nombre, organizacion ),
+  terreno:terrenos ( nombre )
+`
+const COLUMNAS_TERRENO = `
+  id, nombre, poligono, hectareas_totales, centro_lat, centro_lng,
   productor:perfiles ( nombre, organizacion )
 `
 
-// Informa qué área del mapa se está viendo, para contar solo lo visible.
-function ObservadorDeVista({ onCambiar }) {
-  const mapa = useMapEvents({
-    moveend: () => onCambiar(mapa.getBounds()),
-    resize: () => onCambiar(mapa.getBounds()),
-  })
-
-  useEffect(() => {
-    onCambiar(mapa.getBounds())
-  }, [mapa, onCambiar])
-
-  return null
-}
+const estaEnPantalla = (parcela, limites) =>
+  esPoligonoValido(parcela.poligono)
+    ? limites.intersects(L.latLngBounds(parcela.poligono))
+    : limites.contains([parcela.lat, parcela.lng])
 
 export default function BodegaDashboard() {
   const { perfil } = useAuth()
-  const [parcelas, setParcelas] = useState([])
+  const [oferta, setOferta] = useState({ terrenos: [], parcelas: [] })
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [limites, setLimites] = useState(null)
@@ -47,20 +36,25 @@ export default function BodegaDashboard() {
 
   useEffect(() => {
     let vigente = true
+    const consultar = (tabla, columnas) =>
+      supabase
+        .from(tabla)
+        .select(columnas)
+        .order('created_at', { ascending: false })
 
-    supabase
-      .from('parcelas')
-      .select(COLUMNAS_COMERCIALES)
-      .order('created_at', { ascending: false })
-      .then(({ data, error: fallo }) => {
-        if (!vigente) return
-        if (fallo) setError(mensajeDeError(fallo))
-        else {
-          setParcelas(data)
-          setError('')
-        }
-        setCargando(false)
-      })
+    Promise.all([
+      consultar('terrenos', COLUMNAS_TERRENO),
+      consultar('parcelas', COLUMNAS_PARCELA),
+    ]).then(([resTerrenos, resParcelas]) => {
+      if (!vigente) return
+      const fallo = resTerrenos.error ?? resParcelas.error
+      if (fallo) setError(mensajeDeError(fallo))
+      else {
+        setOferta({ terrenos: resTerrenos.data, parcelas: resParcelas.data })
+        setError('')
+      }
+      setCargando(false)
+    })
 
     return () => {
       vigente = false
@@ -72,8 +66,9 @@ export default function BodegaDashboard() {
     setIntento((n) => n + 1)
   }
 
+  const { terrenos, parcelas } = oferta
   const visibles = limites
-    ? parcelas.filter((p) => limites.contains([p.lat, p.lng]))
+    ? parcelas.filter((p) => estaEnPantalla(p, limites))
     : parcelas
   const kgVisibles = visibles.reduce(
     (suma, p) => suma + Number(p.produccion_estimada_kg),
@@ -90,44 +85,7 @@ export default function BodegaDashboard() {
       </Encabezado>
 
       <main className="relative isolate min-h-0 flex-1">
-        <MapContainer center={CENTRO_TARIJA} zoom={11} className="h-full w-full">
-          <TileLayer {...CAPA_MAPA} />
-          <ObservadorDeVista onCambiar={setLimites} />
-          {parcelas.map((parcela) => (
-            <Marker
-              key={parcela.id}
-              position={[parcela.lat, parcela.lng]}
-              title={parcela.nombre}
-            >
-              <Popup autoPanPaddingTopLeft={[16, 160]}>
-                <div className="min-w-52">
-                  <p className="text-base font-semibold text-vino-800">
-                    {parcela.productor?.organizacion}
-                  </p>
-                  <p className="text-xs text-stone-500">
-                    Productor: {parcela.productor?.nombre}
-                  </p>
-                  <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-stone-200 pt-2 text-sm">
-                    <dt className="text-stone-500">Parcela</dt>
-                    <dd className="text-right font-medium">{parcela.nombre}</dd>
-                    <dt className="text-stone-500">Variedad</dt>
-                    <dd className="text-right font-medium">
-                      {parcela.variedad}
-                    </dd>
-                    <dt className="text-stone-500">Hectáreas</dt>
-                    <dd className="text-right font-medium">
-                      {formatearNumero(parcela.hectareas)} ha
-                    </dd>
-                    <dt className="text-stone-500">Producción est.</dt>
-                    <dd className="text-right font-medium">
-                      {formatearNumero(parcela.produccion_estimada_kg)} kg
-                    </dd>
-                  </dl>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
+        <MapaOferta terrenos={terrenos} parcelas={parcelas} onVista={setLimites} />
 
         <aside
           aria-label="Resumen de oferta"
@@ -139,8 +97,8 @@ export default function BodegaDashboard() {
               type="button"
               onClick={actualizar}
               disabled={cargando}
-              aria-label="Actualizar parcelas"
-              title="Actualizar parcelas"
+              aria-label="Actualizar oferta"
+              title="Actualizar oferta"
               className="cursor-pointer rounded-md p-1.5 text-stone-500 hover:bg-stone-100 disabled:cursor-wait"
             >
               {cargando ? (

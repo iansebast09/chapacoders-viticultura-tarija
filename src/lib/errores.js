@@ -14,8 +14,9 @@ export function mensajeDeError(error) {
     return 'Demasiados intentos. Espera unos minutos y vuelve a probar.'
   if (/failed to fetch|networkerror|load failed/i.test(texto))
     return 'No se pudo conectar con el servidor. Revisa tu conexión.'
-  if (error?.code === 'PGRST205' || error?.code === '42P01')
-    return 'Faltan las tablas en Supabase. Ejecuta supabase/schema.sql en el SQL Editor.'
+  // Tabla, columna o relación inexistente
+  if (['PGRST200', 'PGRST204', 'PGRST205', '42P01', '42703'].includes(error?.code))
+    return 'La base de datos no está actualizada. Ejecuta supabase/schema.sql en el SQL Editor de Supabase.'
 
   return texto || 'Ocurrió un error inesperado.'
 }
