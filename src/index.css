@@ -22,13 +22,22 @@ body {
 
 /* Clases reutilizables de formularios y botones */
 @utility campo {
-  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none placeholder:text-stone-400 focus:border-vino-500 focus:ring-2 focus:ring-vino-200;
+  @apply min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base outline-none sm:text-sm placeholder:text-stone-400 focus:border-vino-500 focus:ring-2 focus:ring-vino-200;
 }
 
 @utility boton-primario {
-  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-vino-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vino-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vino-700 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-vino-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-vino-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vino-700 disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 @utility boton-secundario {
-  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vino-700 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vino-700 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+/* Controles del mapa más grandes en pantallas táctiles */
+@media (pointer: coarse) {
+  .leaflet-touch .leaflet-bar a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
 }

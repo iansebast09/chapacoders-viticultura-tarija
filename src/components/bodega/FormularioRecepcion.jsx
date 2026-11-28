@@ -1,18 +1,19 @@
 import { LoaderCircle, Scale, TriangleAlert } from 'lucide-react'
-import { useCallback, useState } from 'react'
-import { useConsultas } from '../../hooks/useConsultas.js'
+import { useState } from 'react'
 import {
   REQUISITOS_RECEPCION,
-  TANQUES,
   formatearNumero,
 } from '../../lib/constantes.js'
-import { cargarBitacoraAutorizada } from '../../lib/consultas.js'
 import { mensajeDeError } from '../../lib/errores.js'
 import { supabase } from '../../lib/supabase.js'
-import { calcularPesaje, prepararRecepcion } from '../../utils/comercio.js'
-import { fechaLarga, hoyISO } from '../../utils/fechas.js'
-import { carenciaEnFecha } from '../../utils/vinedo.js'
+import {
+  calcularPesaje,
+  litrosEstimados,
+  prepararRecepcion,
+} from '../../utils/comercio.js'
+import { litrosLibres, ocupacion } from '../../utils/vendimia.js'
 import Chips from '../Chips.jsx'
+import CrearTanques from './CrearTanques.jsx'
 
 const VACIO = {
   requisitos: Object.fromEntries(
@@ -23,7 +24,7 @@ const VACIO = {
   tara: '',
   brix: '',
   sanitario: '',
-  tanque: '',
+  tanqueId: '',
 }
 
 function Aviso({ children }) {
@@ -42,6 +43,9 @@ export default function FormularioRecepcion({
   lote,
   brixMinimo,
   bodegaId,
+  tanques,
+  errorTanques,
+  onTanquesCreados,
   onRegistrada,
   onCancelar,
 }) {
@@ -49,15 +53,16 @@ export default function FormularioRecepcion({
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
 
-  // Pudo fumigarse después de aceptada: se revisa la carencia al recibir
-  const cargar = useCallback(() => cargarBitacoraAutorizada(lote), [lote])
-  const bitacora = useConsultas(cargar)
-  const carencia =
-    bitacora.datos &&
-    carenciaEnFecha(lote.parcela_id, bitacora.datos, hoyISO())
-
   const pesaje = calcularPesaje(campos.bruto, campos.tara)
   const brixBajo = campos.brix !== '' && Number(campos.brix) < brixMinimo
+  const rechazada = campos.sanitario === 'Rechazado'
+  const tanque = tanques?.find((t) => t.id === campos.tanqueId)
+  const litros = pesaje ? litrosEstimados(pesaje.quintales) : 0
+  const sinEspacio = !rechazada && tanque && litros > litrosLibres(tanque)
+  const otraVariedad =
+    tanque?.variedad &&
+    tanque.variedad !== 'Libre' &&
+    tanque.variedad !== lote.variedad
 
   const cambiar = (clave, valor) => {
     setCampos((actuales) => ({ ...actuales, [clave]: valor }))
@@ -68,10 +73,14 @@ export default function FormularioRecepcion({
     evento.preventDefault()
     const { datos, error: problema } = prepararRecepcion(campos)
     if (problema) return setError(problema)
+    if (sinEspacio)
+      return setError(
+        `El tanque ${tanque.codigo} no tiene espacio: quedan ${formatearNumero(litrosLibres(tanque))} L libres.`,
+      )
 
     setGuardando(true)
-    // La base marca el lote como entregado y emite el código en la misma
-    // operación (ver el disparador en supabase/schema.sql)
+    // La base, en una sola operación, marca el lote como entregado, emite el
+    // código, llena el tanque y registra la entrada (ver supabase/schema.sql)
     const { data, error: fallo } = await supabase
       .from('recepciones')
       .insert({
@@ -114,18 +123,6 @@ export default function FormularioRecepcion({
           {formatearNumero(lote.cantidad_ofrecida_qq)} qq anotados
         </p>
       </div>
-
-      {carencia && (
-        <Aviso>
-          Parcela en carencia por {carencia.producto} hasta el{' '}
-          {fechaLarga(carencia.hasta)}. No debería recibirse esta uva.
-        </Aviso>
-      )}
-      {!bitacora.cargando && bitacora.error && (
-        <Aviso>
-          No se pudo comprobar la carencia: {bitacora.error}
-        </Aviso>
-      )}
 
       <section className={seccion}>
         <h4 className="font-semibold">1. Verificación de requisitos</h4>
@@ -188,15 +185,67 @@ export default function FormularioRecepcion({
           valor={campos.sanitario}
           onCambiar={(valor) => cambiar('sanitario', valor)}
         />
-        {entrada('tanque', 'Tanque destino', {
-          list: 'tanques',
-          placeholder: `Ej. ${TANQUES[0]}`,
-        })}
-        <datalist id="tanques">
-          {TANQUES.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
+        {rechazada ? (
+          <p className="text-sm text-stone-600">
+            La carga rechazada no entra a ningún tanque.
+          </p>
+        ) : !tanques ? (
+          <p role="alert" className="text-sm text-red-700">
+            No se pudieron cargar los tanques: {errorTanques}
+          </p>
+        ) : tanques.length === 0 ? (
+          <CrearTanques
+            bodegaId={bodegaId}
+            texto="Crear 4 tanques iniciales"
+            onCreados={onTanquesCreados}
+          />
+        ) : (
+          <>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">
+                Destino en bodega (tanque)
+              </span>
+              <select
+                className="campo"
+                value={campos.tanqueId}
+                onChange={(e) => cambiar('tanqueId', e.target.value)}
+              >
+                <option value="">Elige un tanque…</option>
+                {tanques.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.codigo} · {t.variedad || 'Libre'} · {ocupacion(t)}%
+                    ocupado
+                  </option>
+                ))}
+              </select>
+            </label>
+            {pesaje && (
+              <p className="text-sm text-stone-600">
+                Litros estimados:{' '}
+                <strong>{formatearNumero(litros)} L</strong> (32 L por quintal)
+                {tanque &&
+                  ` · libres en ${tanque.codigo}: ${formatearNumero(litrosLibres(tanque))} L`}
+              </p>
+            )}
+            {sinEspacio && (
+              <Aviso>
+                No hay espacio suficiente en {tanque.codigo}. Elige otro tanque.
+              </Aviso>
+            )}
+            {otraVariedad && (
+              <p className="text-sm font-medium text-amber-800">
+                Ojo: {tanque.codigo} es de {tanque.variedad} y esta uva es{' '}
+                {lote.variedad}.
+              </p>
+            )}
+            {tanque?.estado === 'Fermentando' && (
+              <p className="text-sm font-medium text-amber-800">
+                {tanque.codigo} está fermentando; al registrar pasará a
+                «Recibiendo».
+              </p>
+            )}
+          </>
+        )}
       </section>
 
       {error && (

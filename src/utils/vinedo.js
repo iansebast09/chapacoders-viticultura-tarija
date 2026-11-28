@@ -1,5 +1,5 @@
-// Reglas del viñedo: etapas del ciclo, carencia y actividades. Sin React ni red.
-import { diasEntre, fechaLarga, sumarDias } from './fechas.js'
+// Reglas del viñedo: etapas del ciclo y actividades. Sin React ni red.
+import { prepararFumigacion } from './fumigacion.js'
 
 export const ETAPAS = {
   nuevo: [
@@ -20,79 +20,18 @@ export function etapaValida(tipo, etapa) {
   return etapas.includes(etapa) ? etapa : etapas[0]
 }
 
-// Fumigaciones que afectan a una parcela. Las generales afectan a todas, y una
-// consulta sin parcela (todo el viñedo) abarca las de cualquiera.
-const fumigacionesDe = (parcelaId, actividades) =>
-  actividades.filter(
-    (a) =>
-      a.categoria === 'fumigacion' &&
-      a.detalles?.fecha_fin_carencia &&
-      (parcelaId === null ||
-        a.parcela_id === null ||
-        a.parcela_id === parcelaId),
-  )
-
-// Carencia que sigue vigente en `fecha`, o null. El día en que termina ya se
-// puede cosechar. Si hay varias, manda la que termina más tarde.
-export function carenciaEnFecha(parcelaId, actividades, fecha) {
-  let vigente = null
-  for (const actividad of fumigacionesDe(parcelaId, actividades)) {
-    const hasta = actividad.detalles.fecha_fin_carencia
-    if (actividad.fecha <= fecha && fecha < hasta && hasta > (vigente?.hasta ?? '')) {
-      vigente = {
-        hasta,
-        dias: diasEntre(fecha, hasta),
-        producto: actividad.detalles.producto,
-      }
-    }
-  }
-  return vigente
-}
-
-// Alertas activas: una por parcela en carencia. Sin parcelas registradas, una
-// fumigación general se muestra como alerta de todo el viñedo.
-export function alertasDeCarencia(parcelas, actividades, hoy) {
-  const objetivos = parcelas.length ? parcelas.map((p) => p.id) : [null]
-  return objetivos
-    .map((parcelaId) => {
-      const carencia = carenciaEnFecha(parcelaId, actividades, hoy)
-      return carencia && { parcelaId, ...carencia }
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.hasta.localeCompare(b.hasta))
-}
-
-// Los recordatorios de carencia se muestran como alertas, no como tareas
-export const esTareaPendiente = (tarea) =>
-  tarea.tipo !== 'carencia' && !tarea.completada
-
 const numeroONulo = (texto) =>
   texto === undefined || texto === '' ? null : Number(texto)
 
 // Valida el formulario de una actividad. Devuelve { error } o { detalles }.
-export function prepararDetalles(categoria, campos, fecha) {
+export function prepararDetalles(categoria, campos) {
   const texto = (clave) => (campos[clave] ?? '').trim()
   const numero = (clave) => numeroONulo(campos[clave])
   const falta = (error) => ({ error })
 
   switch (categoria) {
-    case 'fumigacion': {
-      const dias = numero('carencia_dias')
-      if (!texto('producto')) return falta('Escribe el producto que usaste.')
-      if (!campos.objetivo) return falta('Elige contra qué fumigaste.')
-      if (!Number.isInteger(dias) || dias < 0 || dias > 365)
-        return falta('Escribe los días de carencia (0 a 365, sin decimales).')
-      return {
-        detalles: {
-          producto: texto('producto'),
-          objetivo: campos.objetivo,
-          mochilas: numero('mochilas'),
-          dosis: texto('dosis') || null,
-          carencia_dias: dias,
-          fecha_fin_carencia: sumarDias(fecha, dias),
-        },
-      }
-    }
+    case 'fumigacion':
+      return prepararFumigacion(campos)
     case 'riego': {
       if (!campos.metodo) return falta('Elige el método de riego.')
       if (!campos.fuente) return falta('Elige la fuente de agua.')
@@ -154,17 +93,9 @@ const decimal = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 })
 const con = (valor, sufijo) =>
   valor === null || valor === undefined ? null : `${decimal.format(valor)} ${sufijo}`
 
-// Resumen de una línea para la bitácora
+// Resumen de una línea para la bitácora (la fumigación tiene su propia vista)
 export function resumirActividad({ categoria, detalles: d = {} }) {
   const partes = {
-    fumigacion: () => [
-      d.producto,
-      d.objetivo && `contra ${d.objetivo}`,
-      con(d.mochilas, 'mochilas'),
-      d.dosis,
-      con(d.carencia_dias, 'días de carencia'),
-      d.carencia_dias > 0 && `cosechar desde ${fechaLarga(d.fecha_fin_carencia)}`,
-    ],
     riego: () => [d.metodo, d.fuente, con(d.horas, 'h')],
     fertilizacion: () => [d.producto, con(d.cantidad_kg, 'kg')],
     poda: () => [d.labor],

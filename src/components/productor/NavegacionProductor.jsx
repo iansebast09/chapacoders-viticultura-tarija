@@ -1,37 +1,48 @@
-import { ListTodo, Map, NotebookPen, Plus, Truck } from 'lucide-react'
-import BarraPestanas from '../BarraPestanas.jsx'
+import { Map, NotebookPen, Truck } from 'lucide-react'
 
-// Pestañas del productor, con el botón principal siempre a la vista.
-export default function NavegacionProductor({
-  activa,
-  onCambiar,
-  pendientes,
-  onRegistrar,
-  deshabilitado,
-}) {
-  const pestanas = [
-    { clave: 'terrenos', texto: 'Terrenos y Parcelas', Icono: Map },
-    { clave: 'bitacora', texto: 'Bitácora', Icono: NotebookPen },
-    {
-      clave: 'tareas',
-      texto: 'Tareas y Alertas',
-      Icono: ListTodo,
-      contador: pendientes,
-    },
-    { clave: 'convocatorias', texto: 'Convocatorias', Icono: Truck },
-  ]
+const PESTANAS = [
+  { clave: 'parcelas', texto: 'Parcelas', Icono: Map },
+  { clave: 'bitacora', texto: 'Bitácora', Icono: NotebookPen },
+  { clave: 'convocatorias', texto: 'Convocatorias', Icono: Truck },
+]
+
+// Barra fija abajo en el celular; pestañas arriba desde pantallas medianas.
+export default function NavegacionProductor({ activa, onCambiar }) {
+  const boton = ({ clave, texto, Icono }, estilo, icono) => (
+    <button
+      key={clave}
+      type="button"
+      aria-current={activa === clave ? 'page' : undefined}
+      onClick={() => onCambiar(clave)}
+      className={`cursor-pointer items-center justify-center font-medium ${estilo} ${
+        activa === clave
+          ? 'border-vino-700 text-vino-800'
+          : 'border-transparent text-stone-500 hover:text-stone-900'
+      }`}
+    >
+      <Icono className={icono} />
+      {texto}
+    </button>
+  )
 
   return (
-    <BarraPestanas pestanas={pestanas} activa={activa} onCambiar={onCambiar}>
-      <button
-        type="button"
-        onClick={onRegistrar}
-        disabled={deshabilitado}
-        className="boton-primario fixed right-4 bottom-20 z-30 rounded-full py-3 shadow-xl sm:static sm:shrink-0 sm:rounded-lg sm:py-2.5 sm:shadow-none"
+    <>
+      <div className="sticky top-0 z-30 hidden border-b border-stone-200 bg-white md:block">
+        <nav aria-label="Secciones" className="mx-auto flex max-w-7xl gap-2 px-6">
+          {PESTANAS.map((p) =>
+            boton(p, 'flex gap-2 border-b-2 px-4 py-4 text-sm', 'size-5'),
+          )}
+        </nav>
+      </div>
+
+      <nav
+        aria-label="Secciones"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <Plus className="size-5" />
-        Registrar actividad
-      </button>
-    </BarraPestanas>
+        {PESTANAS.map((p) =>
+          boton(p, 'flex min-h-16 flex-col gap-1 border-t-2 text-xs', 'size-6'),
+        )}
+      </nav>
+    </>
   )
 }

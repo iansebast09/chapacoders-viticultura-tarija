@@ -33,7 +33,6 @@ export default function VistaTerrenos({
   productorId,
   terrenos,
   parcelas,
-  actividades,
   onAgregar,
   onReemplazar,
 }) {
@@ -148,7 +147,7 @@ export default function VistaTerrenos({
   }
 
   const paso = modo === 'terreno' || !seleccionado ? 1 : 2
-  const tarjetas = { actividades, onEtapa: cambiarEtapa }
+  const tarjetas = { onEtapa: cambiarEtapa }
   // Solo se puede empezar a editar cuando no hay otro formulario abierto
   if (modo === 'ver') tarjetas.onEditar = editarParcela
 
@@ -233,7 +232,7 @@ export default function VistaTerrenos({
             <div className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
               <button
                 type="button"
-                className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-vino-700 hover:underline"
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-vino-700 hover:underline"
                 onClick={() => seleccionar(null)}
               >
                 <ArrowLeft className="size-4" />

@@ -294,6 +294,235 @@ create trigger recepciones_preparar
   for each row execute function public.preparar_recepcion();
 
 -- ---------------------------------------------------------------------
+-- Sprint 5: tanques de bodega
+-- ---------------------------------------------------------------------
+create table if not exists public.tanques (
+  id                uuid primary key default gen_random_uuid(),
+  bodega_id         uuid not null references public.perfiles (id) on delete cascade,
+  codigo            text not null,
+  variedad          text,
+  capacidad_litros  numeric not null default 5000 check (capacidad_litros > 0),
+  litros_actuales   numeric not null default 0 check (litros_actuales >= 0),
+  estado            text default 'Vacío' check (
+    estado in ('Vacío', 'Recibiendo', 'Fermentando', 'Reposo')
+  ),
+  created_at        timestamptz not null default now()
+);
+
+create unique index if not exists tanques_codigo_idx
+  on public.tanques (bodega_id, codigo);
+
+-- ---------------------------------------------------------------------
+-- Sprint 5: columnas nuevas en recepciones y postulaciones
+-- ---------------------------------------------------------------------
+alter table public.recepciones
+  add column if not exists tanque_id uuid references public.tanques (id) on delete set null;
+alter table public.recepciones
+  add column if not exists litros_estimados numeric default 0;
+
+create index if not exists recepciones_tanque_id_idx
+  on public.recepciones (tanque_id);
+
+alter table public.postulaciones
+  add column if not exists estado_turno text default 'Pendiente';
+alter table public.postulaciones
+  drop constraint if exists postulaciones_estado_turno_check;
+alter table public.postulaciones
+  add constraint postulaciones_estado_turno_check check (
+    estado_turno in ('Pendiente', 'En espera', 'En báscula', 'Entregado', 'No se presentó')
+  );
+-- Los lotes recibidos antes de este cambio ya están entregados
+update public.postulaciones
+   set estado_turno = 'Entregado'
+ where estado = 'entregado' and estado_turno is distinct from 'Entregado';
+
+-- ---------------------------------------------------------------------
+-- Sprint 5: movimientos entre tanques
+-- ---------------------------------------------------------------------
+create table if not exists public.movimientos_tanque (
+  id                 uuid primary key default gen_random_uuid(),
+  bodega_id          uuid not null references public.perfiles (id) on delete cascade,
+  codigo_mov         text not null,
+  tipo               text not null check (
+    tipo in ('Entrada', 'Trasiego', 'Mezcla', 'División', 'Merma', 'Destilación', 'Embotellado')
+  ),
+  tanque_origen_id   uuid references public.tanques (id) on delete set null,
+  tanque_destino_id  uuid references public.tanques (id) on delete set null,
+  recepcion_id       uuid references public.recepciones (id) on delete set null,
+  cantidad_litros    numeric not null check (cantidad_litros >= 0),
+  merma_litros       numeric default 0 check (merma_litros >= 0),
+  lote_final_codigo  text,
+  responsable        text default 'Enólogo',
+  observaciones      text,
+  created_at         timestamptz not null default now()
+);
+
+create index if not exists movimientos_bodega_id_idx
+  on public.movimientos_tanque (bodega_id, created_at);
+create unique index if not exists movimientos_codigo_idx
+  on public.movimientos_tanque (codigo_mov);
+
+create sequence if not exists public.movimientos_seq;
+
+-- Cada movimiento valida y actualiza los volúmenes en la misma operación
+create or replace function public.aplicar_movimiento()
+returns trigger language plpgsql as $$
+declare
+  origen       public.tanques%rowtype;
+  destino      public.tanques%rowtype;
+  salida       numeric;
+  numero       text;
+  usa_origen   boolean := new.tipo <> 'Entrada';
+  usa_destino  boolean := new.tipo in ('Entrada', 'Trasiego', 'Mezcla', 'División');
+begin
+  new.merma_litros := coalesce(new.merma_litros, 0);
+  salida := new.cantidad_litros + new.merma_litros;
+  if not usa_origen then new.tanque_origen_id := null; end if;
+  if not usa_destino then new.tanque_destino_id := null; end if;
+
+  -- Se bloquean los tanques implicados, siempre en el mismo orden
+  perform 1 from public.tanques
+    where id in (new.tanque_origen_id, new.tanque_destino_id)
+    order by id for update;
+
+  if usa_origen then
+    select * into origen from public.tanques
+      where id = new.tanque_origen_id and bodega_id = new.bodega_id;
+    if not found then
+      raise exception 'Elige el tanque de origen.';
+    end if;
+    if salida <= 0 then
+      raise exception 'La cantidad del movimiento debe ser mayor a 0.';
+    end if;
+    if salida > origen.litros_actuales then
+      raise exception 'El tanque % solo tiene % L.', origen.codigo, origen.litros_actuales;
+    end if;
+  end if;
+
+  if usa_destino then
+    select * into destino from public.tanques
+      where id = new.tanque_destino_id and bodega_id = new.bodega_id;
+    if not found then
+      raise exception 'Elige el tanque de destino.';
+    end if;
+    if new.tanque_destino_id = new.tanque_origen_id then
+      raise exception 'El destino debe ser distinto del origen.';
+    end if;
+    if destino.litros_actuales + new.cantidad_litros > destino.capacidad_litros then
+      raise exception 'El tanque % no tiene espacio: quedan % L libres.',
+        destino.codigo, destino.capacidad_litros - destino.litros_actuales;
+    end if;
+  end if;
+
+  if new.tipo = 'Embotellado' then
+    if coalesce(trim(new.lote_final_codigo), '') = '' then
+      raise exception 'Escribe el código del lote embotellado.';
+    end if;
+  else
+    new.lote_final_codigo := null;
+  end if;
+
+  if usa_origen then
+    update public.tanques
+       set litros_actuales = litros_actuales - salida,
+           estado = case when litros_actuales - salida <= 0 then 'Vacío' else estado end
+     where id = origen.id;
+  end if;
+
+  if usa_destino then
+    update public.tanques
+       set litros_actuales = litros_actuales + new.cantidad_litros,
+           estado = case
+             when new.tipo = 'Entrada' then 'Recibiendo'
+             when estado = 'Vacío' then 'Reposo'
+             else estado
+           end
+     where id = destino.id;
+  end if;
+
+  numero := nextval('public.movimientos_seq')::text;
+  new.codigo_mov := 'MOV-' || lpad(numero, greatest(4, length(numero)), '0');
+  return new;
+end;
+$$;
+
+drop trigger if exists movimientos_aplicar on public.movimientos_tanque;
+create trigger movimientos_aplicar
+  before insert on public.movimientos_tanque
+  for each row execute function public.aplicar_movimiento();
+
+-- Sustituye a la versión anterior: además marca el turno como entregado y
+-- calcula los litros estimados (32 L por quintal)
+create or replace function public.preparar_recepcion()
+returns trigger language plpgsql as $$
+declare
+  lote    public.postulaciones%rowtype;
+  tanque  public.tanques%rowtype;
+  numero  text;
+begin
+  update public.postulaciones
+     set estado = 'entregado', estado_turno = 'Entregado'
+   where id = new.postulacion_id and estado = 'aceptado'
+  returning * into lote;
+
+  if not found then
+    raise exception 'Este lote ya no está pendiente de recepción.';
+  end if;
+
+  new.productor_id := lote.productor_id;
+  new.parcela_id := lote.parcela_id;
+  select bodega_id into new.bodega_id
+    from public.convocatorias where id = lote.convocatoria_id;
+
+  new.peso_neto_kg := new.peso_bruto_kg - new.peso_tara_kg;
+  new.quintales_netos := round(new.peso_neto_kg / 46, 2);
+
+  -- La uva rechazada no entra a ningún tanque
+  if new.estado_sanitario = 'Rechazado' then
+    new.tanque_id := null;
+    new.tanque_destino := null;
+    new.litros_estimados := 0;
+  else
+    new.litros_estimados := round(new.quintales_netos * 32);
+    if new.tanque_id is not null then
+      select * into tanque from public.tanques
+        where id = new.tanque_id and bodega_id = new.bodega_id;
+      if not found then
+        raise exception 'El tanque elegido no es de esta bodega.';
+      end if;
+      new.tanque_destino := trim(tanque.codigo || ' ' || coalesce(tanque.variedad, ''));
+    end if;
+  end if;
+
+  numero := nextval('public.papeletas_seq')::text;
+  new.codigo_papeleta := 'REC-'
+    || to_char(now() at time zone 'America/La_Paz', 'YYYY') || '-'
+    || lpad(numero, greatest(4, length(numero)), '0');
+  return new;
+end;
+$$;
+
+-- La entrada al tanque se registra junto con la papeleta. Si el tanque no tiene
+-- espacio, no se guarda nada.
+create or replace function public.llevar_a_tanque()
+returns trigger language plpgsql as $$
+begin
+  if new.tanque_id is not null and new.litros_estimados > 0 then
+    insert into public.movimientos_tanque
+      (bodega_id, tipo, tanque_destino_id, recepcion_id, cantidad_litros)
+    values
+      (new.bodega_id, 'Entrada', new.tanque_id, new.id, new.litros_estimados);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists recepciones_a_tanque on public.recepciones;
+create trigger recepciones_a_tanque
+  after insert on public.recepciones
+  for each row execute function public.llevar_a_tanque();
+
+-- ---------------------------------------------------------------------
 -- Seguridad del MVP
 -- ---------------------------------------------------------------------
 -- Sin RLS, los GRANT son la única barrera: solo usuarios con sesión pueden
@@ -309,7 +538,9 @@ revoke all on
   public.tareas_recordatorios,
   public.convocatorias,
   public.postulaciones,
-  public.recepciones
+  public.recepciones,
+  public.tanques,
+  public.movimientos_tanque
   from anon;
 grant select, insert, update, delete on
   public.perfiles,
@@ -319,10 +550,12 @@ grant select, insert, update, delete on
   public.tareas_recordatorios,
   public.convocatorias,
   public.postulaciones,
-  public.recepciones
+  public.recepciones,
+  public.tanques,
+  public.movimientos_tanque
   to authenticated;
-revoke all on sequence public.fichas_seq, public.papeletas_seq from anon;
-grant usage on sequence public.fichas_seq, public.papeletas_seq to authenticated;
+revoke all on sequence public.fichas_seq, public.papeletas_seq, public.movimientos_seq from anon;
+grant usage on sequence public.fichas_seq, public.papeletas_seq, public.movimientos_seq to authenticated;
 
 -- Refresca la caché de la API para que los cambios aparezcan de inmediato.
 notify pgrst, 'reload schema';
@@ -335,3 +568,5 @@ ALTER TABLE public.tareas_recordatorios DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.convocatorias DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.postulaciones DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recepciones DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tanques DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.movimientos_tanque DISABLE ROW LEVEL SECURITY;

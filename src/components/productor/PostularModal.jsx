@@ -4,10 +4,7 @@ import { formatearNumero } from '../../lib/constantes.js'
 import { nombreDeParcela } from '../../lib/categorias.js'
 import { mensajeDeError } from '../../lib/errores.js'
 import { supabase } from '../../lib/supabase.js'
-import { hoyISO } from '../../utils/fechas.js'
 import { aQuintales } from '../../utils/comercio.js'
-import { carenciaEnFecha } from '../../utils/vinedo.js'
-import { BadgeCarencia } from '../Avisos.jsx'
 import Modal from '../Modal.jsx'
 
 export default function PostularModal({
@@ -16,7 +13,6 @@ export default function PostularModal({
   productorId,
   parcelas,
   terrenos,
-  actividades,
   postulaciones,
   onPostulada,
   onCerrar,
@@ -116,13 +112,6 @@ export default function PostularModal({
                       qq
                       {ocupada && ' · Ya postulada a esta convocatoria'}
                     </span>
-                    <BadgeCarencia
-                      carencia={carenciaEnFecha(
-                        parcela.id,
-                        actividades,
-                        hoyISO(),
-                      )}
-                    />
                   </span>
                 </label>
               )
@@ -156,8 +145,8 @@ export default function PostularModal({
               }}
             />
             <span>
-              Autorizo a la bodega a revisar la bitácora completa y estado de
-              carencia de esta parcela para evaluar mi postulación
+              Autorizo a la bodega a revisar la bitácora completa de esta parcela
+              para evaluar mi postulación
             </span>
           </label>
 

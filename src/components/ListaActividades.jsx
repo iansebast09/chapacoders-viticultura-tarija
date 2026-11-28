@@ -1,12 +1,17 @@
 import { CATEGORIAS } from '../lib/categorias.js'
 import { partesDeFecha } from '../utils/fechas.js'
 import { resumirActividad } from '../utils/vinedo.js'
+import DetalleFumigacion from './DetalleFumigacion.jsx'
 
 const masRecientePrimero = (a, b) =>
   b.fecha.localeCompare(a.fecha) || b.created_at.localeCompare(a.created_at)
 
 // Historial cronológico: fecha grande, categoría, procedencia y resumen.
-export default function ListaActividades({ actividades, nombreDeLugar }) {
+export default function ListaActividades({
+  actividades,
+  nombreDeLugar,
+  verRecetas = false,
+}) {
   return (
     <ol className="space-y-3">
       {[...actividades].sort(masRecientePrimero).map((actividad) => {
@@ -38,10 +43,22 @@ export default function ListaActividades({ actividades, nombreDeLugar }) {
                 <span className="text-xs text-stone-500">
                   {nombreDeLugar(actividad.parcela_id)}
                 </span>
+                {actividad.pendiente_sincronizar && (
+                  <span className="rounded-full bg-yellow-300 px-2.5 py-0.5 text-xs font-semibold text-yellow-950">
+                    Pendiente de sincronizar
+                  </span>
+                )}
               </div>
-              <p className="text-sm font-medium break-words">
-                {resumirActividad(actividad)}
-              </p>
+              {actividad.categoria === 'fumigacion' ? (
+                <DetalleFumigacion
+                  detalles={actividad.detalles}
+                  verReceta={verRecetas}
+                />
+              ) : (
+                <p className="text-sm font-medium break-words">
+                  {resumirActividad(actividad)}
+                </p>
+              )}
               {actividad.observaciones && (
                 <p className="text-sm break-words whitespace-pre-line text-stone-600">
                   {actividad.observaciones}

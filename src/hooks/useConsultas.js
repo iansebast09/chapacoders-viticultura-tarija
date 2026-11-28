@@ -32,6 +32,12 @@ export function useConsultas(cargar, cadaMs = 30_000) {
 
   const recargar = useCallback(() => setPulso((n) => n + 1), [])
 
+  const modificar = useCallback((cambio) => {
+    setEstado((previo) =>
+      previo.datos ? { ...previo, datos: cambio(previo.datos) } : previo,
+    )
+  }, [])
+
   useEffect(() => {
     const intervalo = setInterval(() => {
       if (!document.hidden) recargar()
@@ -43,5 +49,5 @@ export function useConsultas(cargar, cadaMs = 30_000) {
     }
   }, [cadaMs, recargar])
 
-  return { ...estado, recargar }
+  return { ...estado, recargar, modificar }
 }

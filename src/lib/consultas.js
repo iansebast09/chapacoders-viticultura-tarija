@@ -23,13 +23,13 @@ export async function cargarOferta() {
     pedir(
       tabla(
         'terrenos',
-        'id, productor_id, nombre, poligono, hectareas_totales, centro_lat, centro_lng',
+        'id, productor_id, poligono, hectareas_totales',
       ),
     ),
     pedir(
       tabla(
         'parcelas',
-        'id, productor_id, terreno_id, nombre, variedad, hectareas, produccion_estimada_kg, lat, lng, poligono, color',
+        'id, productor_id, terreno_id, nombre, variedad, hectareas, lat, lng, poligono, color',
       ),
     ),
   ])
@@ -43,6 +43,18 @@ export async function cargarMercado() {
     pedir(tabla('recepciones', '*')),
   ])
   return { convocatorias, postulaciones, recepciones }
+}
+
+// Tanques y movimientos de la bodega (se cargan aparte: el resto funciona
+// aunque estas tablas aún no existan)
+export async function cargarDeposito(bodegaId) {
+  const propios = (nombre) => tabla(nombre, '*').eq('bodega_id', bodegaId)
+  const [tanques, movimientos] = await Promise.all([
+    pedir(propios('tanques')),
+    pedir(propios('movimientos_tanque')),
+  ])
+  tanques.sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
+  return { tanques, movimientos }
 }
 
 // Historial de una parcela: lo propio y las actividades de todo el viñedo.

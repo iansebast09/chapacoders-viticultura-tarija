@@ -50,7 +50,7 @@ export default function EtapaStepper({ parcela, onCambiar }) {
               aria-current={indice === actual ? 'step' : undefined}
               aria-label={etapa}
               title={etapa}
-              className="block w-full cursor-pointer py-2 disabled:cursor-default"
+              className="block min-h-11 w-full cursor-pointer disabled:cursor-default"
             >
               <span
                 className={`block h-2 rounded-full ${

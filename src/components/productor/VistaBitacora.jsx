@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { CATEGORIAS, nombreDeParcela } from '../../lib/categorias.js'
 import ListaActividades from '../ListaActividades.jsx'
@@ -7,7 +8,12 @@ const FILTROS = [
   ...Object.entries(CATEGORIAS).map(([clave, { corto }]) => [clave, corto]),
 ]
 
-export default function VistaBitacora({ actividades, parcelas, terrenos }) {
+export default function VistaBitacora({
+  actividades,
+  parcelas,
+  terrenos,
+  onRegistrar,
+}) {
   const [parcelaId, setParcelaId] = useState('todas')
   const [categoria, setCategoria] = useState('todas')
 
@@ -21,8 +27,19 @@ export default function VistaBitacora({ actividades, parcelas, terrenos }) {
   )
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h2 className="text-xl font-semibold">Bitácora</h2>
+    <div className="mx-auto max-w-3xl space-y-4 pb-20 md:pb-0">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Bitácora</h2>
+        {/* Flotante sobre la barra inferior en el celular; arriba en pantallas grandes */}
+        <button
+          type="button"
+          onClick={onRegistrar}
+          className="boton-primario fixed right-4 bottom-20 z-30 min-h-14 rounded-full px-5 text-base shadow-xl md:static md:min-h-11 md:rounded-lg md:text-sm md:shadow-none"
+        >
+          <Plus className="size-5" />
+          Registrar actividad
+        </button>
+      </div>
 
       <label className="block space-y-1">
         <span className="text-sm font-medium">Parcela</span>
@@ -47,7 +64,7 @@ export default function VistaBitacora({ actividades, parcelas, terrenos }) {
             type="button"
             aria-pressed={categoria === clave}
             onClick={() => setCategoria(clave)}
-            className={`cursor-pointer rounded-full border px-4 py-1.5 text-sm font-medium ${
+            className={`min-h-11 cursor-pointer rounded-full border px-4 text-sm font-medium ${
               categoria === clave
                 ? 'border-vino-700 bg-vino-700 text-white'
                 : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100'
@@ -66,6 +83,7 @@ export default function VistaBitacora({ actividades, parcelas, terrenos }) {
         </p>
       ) : (
         <ListaActividades
+          verRecetas
           actividades={filtradas}
           nombreDeLugar={(id) => nombreDeParcela(id, parcelas, terrenos)}
         />

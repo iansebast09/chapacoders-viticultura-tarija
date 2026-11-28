@@ -55,7 +55,7 @@ export default function FormularioParcela({
   // Al editar desde una tarjeta, el formulario puede estar fuera de pantalla
   useEffect(() => {
     if (parcela) {
-      formulario.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      formulario.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }, [parcela])
 
@@ -114,7 +114,7 @@ export default function FormularioParcela({
     <form
       ref={formulario}
       onSubmit={guardar}
-      className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+      className="scroll-mt-20 space-y-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
     >
       <div>
         <h3 className="text-lg font-semibold">
@@ -200,7 +200,7 @@ export default function FormularioParcela({
           {COLORES_PARCELA.map((opcion) => (
             <label
               key={opcion}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-full ring-offset-2 has-checked:ring-2 has-checked:ring-stone-900 has-focus-visible:ring-2 has-focus-visible:ring-vino-500"
+              className="flex size-11 cursor-pointer items-center justify-center rounded-full ring-offset-2 has-checked:ring-2 has-checked:ring-stone-900 has-focus-visible:ring-2 has-focus-visible:ring-vino-500"
               style={{ backgroundColor: opcion }}
             >
               <input

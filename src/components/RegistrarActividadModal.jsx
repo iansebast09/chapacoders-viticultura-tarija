@@ -1,11 +1,12 @@
-import { ChevronLeft, LoaderCircle, Save, TriangleAlert, X } from 'lucide-react'
+import { ChevronLeft, LoaderCircle, Save, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORIAS, GENERAL, nombreDeParcela } from '../lib/categorias.js'
-import { mensajeDeError } from '../lib/errores.js'
-import { supabase } from '../lib/supabase.js'
-import { fechaLarga, hoyISO } from '../utils/fechas.js'
-import { carenciaEnFecha, prepararDetalles } from '../utils/vinedo.js'
+import { crearRegistro, guardarActividad } from '../lib/actividades.js'
+import { esErrorDeRed, mensajeDeError } from '../lib/errores.js'
+import { hoyISO } from '../utils/fechas.js'
+import { prepararDetalles } from '../utils/vinedo.js'
 import CamposActividad from './productor/CamposActividad.jsx'
+import FormularioFumigacion from './productor/FormularioFumigacion.jsx'
 
 const TITULOS = ['¿En qué parcela?', '¿Qué actividad?', 'Completa los datos']
 
@@ -13,7 +14,8 @@ export default function RegistrarActividadModal({
   productorId,
   parcelas,
   terrenos,
-  actividades,
+  sinConexion,
+  onEncolar,
   onRegistrada,
   onCerrar,
 }) {
@@ -51,69 +53,84 @@ export default function RegistrarActividadModal({
     setPaso(3)
   }
 
-  // Aviso de trazabilidad: cosechar durante la carencia
-  const hayCosecha = Number(campos.quintales) > 0 || Number(campos.cajas) > 0
-  const carencia =
-    categoria === 'cosecha' && hayCosecha && fecha
-      ? carenciaEnFecha(parcelaId, actividades, fecha)
-      : null
+  const fumigacion = categoria === 'fumigacion'
 
   const guardar = async (evento) => {
     evento.preventDefault()
     if (!fecha || fecha > hoyISO())
       return setError('Elige una fecha de hoy o anterior.')
-    const { detalles, error: problema } = prepararDetalles(categoria, campos, fecha)
+    const { detalles, error: problema } = prepararDetalles(categoria, campos)
     if (problema) return setError(problema)
 
     setError('')
     setGuardando(true)
-    const { data: actividad, error: fallo } = await supabase
-      .from('bitacora_actividades')
-      .insert({
-        productor_id: productorId,
-        parcela_id: parcelaId,
-        categoria,
-        fecha,
-        detalles,
-        observaciones: observaciones.trim() || null,
-      })
-      .select()
-      .single()
+    const registro = crearRegistro({
+      productorId,
+      parcelaId,
+      categoria,
+      fecha,
+      detalles,
+      observaciones,
+    })
 
-    if (fallo) {
+    // Sin señal el registro queda en el dispositivo para enviarlo después
+    const dejarPendiente = () => {
+      let sinFoto = false
+      try {
+        onEncolar(registro)
+      } catch {
+        // La foto es lo que más ocupa: antes de perder el registro, se omite
+        try {
+          if (!detalles.foto_receta) throw new Error('sin espacio')
+          onEncolar({
+            ...registro,
+            detalles: { ...detalles, foto_receta: null },
+          })
+          sinFoto = true
+        } catch {
+          setGuardando(false)
+          return setError(
+            'No se pudo guardar en este dispositivo: revisa el espacio disponible.',
+          )
+        }
+      }
+      onRegistrada({ pendiente: true, sinFoto })
+    }
+    if (sinConexion) return dejarPendiente()
+
+    let actividad
+    try {
+      actividad = await guardarActividad(registro)
+    } catch (fallo) {
+      if (esErrorDeRed(fallo)) return dejarPendiente()
       setGuardando(false)
       return setError(mensajeDeError(fallo))
     }
 
-    // La fumigación con carencia genera además su recordatorio
-    let tarea = null
-    let aviso = ''
-    if (categoria === 'fumigacion' && detalles.carencia_dias > 0) {
-      const lugar = nombreDeParcela(parcelaId, parcelas, terrenos)
-      const respuesta = await supabase
-        .from('tareas_recordatorios')
-        .insert({
-          productor_id: productorId,
-          parcela_id: parcelaId,
-          tipo: 'carencia',
-          titulo: `Carencia: ${detalles.producto} en ${lugar}`,
-          descripcion: `No cosechar hasta el ${fechaLarga(detalles.fecha_fin_carencia)}.`,
-          fecha_limite: detalles.fecha_fin_carencia,
-        })
-        .select()
-        .single()
-      if (respuesta.error) {
-        // La actividad ya quedó guardada: no se debe volver a registrar
-        aviso = `Actividad guardada, pero no se creó el recordatorio: ${mensajeDeError(respuesta.error)}`
-      } else tarea = respuesta.data
-    }
-
-    onRegistrada({ actividad, tarea, aviso })
+    onRegistrada({ actividad })
   }
 
   const cerrar = () => {
     if (!guardando) onCerrar()
   }
+
+  const campoDeFecha = (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium">
+        {categoria === 'cosecha' ? 'Fecha de cosecha' : 'Fecha'}
+      </span>
+      <input
+        className="campo"
+        type="date"
+        value={fecha}
+        max={hoyISO()}
+        onChange={(e) => {
+          setFecha(e.target.value)
+          setError('')
+        }}
+      />
+    </label>
+  )
 
   return (
     <dialog
@@ -138,7 +155,7 @@ export default function RegistrarActividadModal({
             }}
             disabled={guardando}
             aria-label="Volver al paso anterior"
-            className="cursor-pointer rounded-lg p-2 hover:bg-stone-100"
+            className="flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-stone-100"
           >
             <ChevronLeft className="size-5" />
           </button>
@@ -154,7 +171,7 @@ export default function RegistrarActividadModal({
           onClick={cerrar}
           disabled={guardando}
           aria-label="Cerrar"
-          className="cursor-pointer rounded-lg p-2 hover:bg-stone-100"
+          className="flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-stone-100"
         >
           <X className="size-5" />
         </button>
@@ -162,7 +179,7 @@ export default function RegistrarActividadModal({
 
       <div className="p-4">
         {paso === 1 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2">
             {[null, ...parcelas.map((p) => p.id)].map((id) => {
               const parcela = parcelas.find((p) => p.id === id)
               return (
@@ -170,7 +187,7 @@ export default function RegistrarActividadModal({
                   key={id ?? 'general'}
                   type="button"
                   onClick={() => elegirParcela(id)}
-                  className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-4 py-3 text-left text-sm font-medium hover:border-vino-700 hover:bg-vino-50"
+                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl border-2 border-stone-200 px-4 py-3 text-left text-sm font-semibold hover:border-vino-700 hover:bg-vino-50"
                 >
                   {parcela && (
                     <span
@@ -216,28 +233,31 @@ export default function RegistrarActividadModal({
               {nombreDeParcela(parcelaId, parcelas, terrenos)}
             </p>
 
-            <label className="block space-y-1">
-              <span className="text-sm font-medium">
-                {categoria === 'cosecha' ? 'Fecha de cosecha' : 'Fecha'}
-              </span>
-              <input
-                className="campo"
-                type="date"
-                value={fecha}
-                max={hoyISO()}
-                onChange={(e) => {
-                  setFecha(e.target.value)
-                  setError('')
-                }}
-              />
-            </label>
+            {sinConexion && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Sin conexión: se guardará en este dispositivo y se enviará
+                después.
+              </p>
+            )}
 
-            <CamposActividad
-              categoria={categoria}
-              campos={campos}
-              fecha={fecha}
-              onCambiar={cambiarCampo}
-            />
+            {/* En la fumigación la fecha va al cierre, tras las observaciones */}
+            {!fumigacion && campoDeFecha}
+
+            {fumigacion ? (
+              <FormularioFumigacion
+                campos={campos}
+                hectareas={Number(
+                  parcelas.find((p) => p.id === parcelaId)?.hectareas ?? 0,
+                )}
+                onCambiar={cambiarCampo}
+              />
+            ) : (
+              <CamposActividad
+                categoria={categoria}
+                campos={campos}
+                onCambiar={cambiarCampo}
+              />
+            )}
 
             <label className="block space-y-1">
               <span className="text-sm font-medium">Observaciones (opcional)</span>
@@ -245,20 +265,15 @@ export default function RegistrarActividadModal({
                 className="campo"
                 rows={2}
                 value={observaciones}
+                placeholder={
+                  fumigacion ? 'Ej. manchas en hojas del sector norte' : undefined
+                }
                 onChange={(e) => setObservaciones(e.target.value)}
               />
             </label>
 
-            {carencia && (
-              <p
-                role="alert"
-                className="flex gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
-              >
-                <TriangleAlert className="size-5 shrink-0" />
-                En esa fecha había carencia por {carencia.producto} hasta el{' '}
-                {fechaLarga(carencia.hasta)}. Esta uva no debió cosecharse.
-              </p>
-            )}
+            {fumigacion && campoDeFecha}
+
             {error && (
               <p
                 role="alert"
@@ -271,7 +286,7 @@ export default function RegistrarActividadModal({
             <button
               type="submit"
               className="boton-primario w-full py-3"
-              disabled={guardando}
+              disabled={guardando || Boolean(campos.procesando_foto)}
             >
               {guardando ? (
                 <LoaderCircle className="size-4 animate-spin" />

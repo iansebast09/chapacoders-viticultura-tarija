@@ -1,10 +1,13 @@
 // Reglas comerciales entre bodega y productor. Sin React ni red.
-import { KG_POR_QUINTAL } from '../lib/constantes.js'
+import { KG_POR_QUINTAL, LITROS_POR_QUINTAL } from '../lib/constantes.js'
 import { calcularCentroide, esPoligonoValido } from './geoUtils.js'
 
 const redondear = (n) => Math.round(n * 100) / 100
 const sumar = (lista, valor) =>
   redondear(lista.reduce((total, x) => total + Number(valor(x)), 0))
+
+export const litrosEstimados = (quintales) =>
+  Math.round(quintales * LITROS_POR_QUINTAL)
 
 export const aQuintales = (kg) => redondear(Number(kg) / KG_POR_QUINTAL)
 
@@ -27,14 +30,8 @@ export function qqRecibidos(convocatoriaId, postulaciones, recepciones) {
   )
 }
 
-// Directorio de viñedos: solo datos comerciales agregados por productor.
-export function resumirVinedos({
-  perfiles,
-  terrenos,
-  parcelas,
-  postulaciones,
-  recepciones,
-}) {
+// Directorio de viñedos: nombre, tamaño, variedades y ubicación.
+export function resumirVinedos({ perfiles, terrenos, parcelas }) {
   const porId = new Map(perfiles.map((p) => [p.id, p]))
   const productores = new Set(
     [...terrenos, ...parcelas].map((x) => x.productor_id),
@@ -45,16 +42,12 @@ export function resumirVinedos({
       const perfil = porId.get(id)
       const suyos = terrenos.filter((t) => t.productor_id === id)
       const suyas = parcelas.filter((p) => p.productor_id === id)
-      const entregas = recepciones.filter(
-        (r) => r.productor_id === id && recepcionValida(r),
-      )
       const puntos = [
         ...suyos.flatMap((t) => (esPoligonoValido(t.poligono) ? t.poligono : [])),
         ...suyas.flatMap((p) =>
           esPoligonoValido(p.poligono) ? p.poligono : [[p.lat, p.lng]],
         ),
       ]
-      const kg = sumar(suyas, (p) => p.produccion_estimada_kg)
 
       return {
         id,
@@ -69,14 +62,6 @@ export function resumirVinedos({
             ),
         ),
         variedades: [...new Set(suyas.map((p) => p.variedad))].sort(),
-        kg,
-        qq: aQuintales(kg),
-        postulaciones: postulaciones.filter((p) => p.productor_id === id).length,
-        bodegas: [...new Set(entregas.map((r) => r.bodega_id))]
-          .map((bodegaId) => porId.get(bodegaId)?.organizacion)
-          .filter(Boolean)
-          .sort(),
-        qqEntregados: sumar(entregas, (r) => r.quintales_netos),
         puntos,
         posicion: calcularCentroide(puntos),
       }
@@ -100,7 +85,7 @@ export function prepararRecepcion(campos) {
   const placa = campos.placa.trim().toUpperCase()
   const pesaje = calcularPesaje(campos.bruto, campos.tara)
   const brix = Number(campos.brix)
-  const tanque = campos.tanque.trim()
+  const rechazada = campos.sanitario === 'Rechazado'
 
   if (!placa) return falta('Escribe la placa del vehículo.')
   if (!pesaje)
@@ -108,8 +93,8 @@ export function prepararRecepcion(campos) {
   if (campos.brix === '' || !(brix >= 0 && brix <= 40))
     return falta('Escribe el °Brix medido (0 a 40).')
   if (!campos.sanitario) return falta('Elige el estado sanitario.')
-  if (!tanque && campos.sanitario !== 'Rechazado')
-    return falta('Indica el tanque de destino.')
+  if (!campos.tanqueId && !rechazada)
+    return falta('Elige el tanque de destino.')
 
   return {
     datos: {
@@ -121,7 +106,9 @@ export function prepararRecepcion(campos) {
       quintales_netos: pesaje.quintales,
       brix_medido: brix,
       estado_sanitario: campos.sanitario,
-      tanque_destino: tanque || null,
+      // La uva rechazada no entra a ningún tanque
+      tanque_id: rechazada ? null : campos.tanqueId,
+      litros_estimados: rechazada ? 0 : litrosEstimados(pesaje.quintales),
     },
   }
 }

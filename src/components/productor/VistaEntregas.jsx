@@ -16,7 +16,7 @@ export default function VistaEntregas({
   organizacion,
   parcelas,
   terrenos,
-  actividades,
+  sinSincronizar,
 }) {
   const cargar = useCallback(() => cargarEntregas(productorId), [productorId])
   const { datos, error, cargando, recargar } = useConsultas(cargar)
@@ -34,6 +34,12 @@ export default function VistaEntregas({
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <h2 className="text-xl font-semibold">Convocatorias y Entregas</h2>
+
+      {sinSincronizar > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Tienes actividades sin sincronizar: las bodegas todavía no las ven.
+        </p>
+      )}
 
       {enviada && (
         <p
@@ -169,7 +175,6 @@ export default function VistaEntregas({
           productorId={productorId}
           parcelas={parcelas}
           terrenos={terrenos}
-          actividades={actividades}
           postulaciones={postulaciones}
           onPostulada={() => {
             setPostulando(null)

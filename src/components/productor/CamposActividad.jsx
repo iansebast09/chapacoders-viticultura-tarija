@@ -1,4 +1,3 @@
-import { fechaLarga, sumarDias } from '../../utils/fechas.js'
 import Chips from '../Chips.jsx'
 
 function Entrada({ etiqueta, valor, onCambiar, ...resto }) {
@@ -25,7 +24,7 @@ function Sugerencias({ opciones, onElegir }) {
           key={opcion}
           type="button"
           onClick={() => onElegir(opcion)}
-          className="cursor-pointer rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-200"
+          className="min-h-11 cursor-pointer rounded-full bg-stone-100 px-4 text-xs font-medium text-stone-700 hover:bg-stone-200"
         >
           {opcion}
         </button>
@@ -35,7 +34,7 @@ function Sugerencias({ opciones, onElegir }) {
 }
 
 // Campos propios de cada categoría. `campos` guarda lo escrito como texto.
-export default function CamposActividad({ categoria, campos, fecha, onCambiar }) {
+export default function CamposActividad({ categoria, campos, onCambiar }) {
   const entrada = (clave, etiqueta, props) => (
     <Entrada
       etiqueta={etiqueta}
@@ -64,43 +63,6 @@ export default function CamposActividad({ categoria, campos, fecha, onCambiar })
   )
 
   switch (categoria) {
-    case 'fumigacion': {
-      const dias = Number(campos.carencia_dias)
-      const hayFecha =
-        fecha && campos.carencia_dias && Number.isInteger(dias) && dias >= 0 && dias <= 365
-      return (
-        <>
-          {producto('Producto', ['Azufre mojable', 'Mancozeb 80%', 'Cobre'])}
-          {chips('objetivo', '¿Contra qué?', [
-            'Oídio',
-            'Peronóspora',
-            'Botritis',
-            'Plaga',
-            'Otro',
-          ])}
-          <div className="grid grid-cols-2 gap-3">
-            {entrada('mochilas', 'N° de mochilas', NUMERO)}
-            {entrada('dosis', 'Dosis', { placeholder: 'Ej. 40 g/mochila' })}
-          </div>
-          {entrada('carencia_dias', 'Días de carencia', {
-            ...NUMERO,
-            step: '1',
-            max: '365',
-            inputMode: 'numeric',
-            placeholder: 'Ej. 14',
-          })}
-          {hayFecha && (
-            <p
-              role="status"
-              className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"
-            >
-              Fecha segura de cosecha:{' '}
-              <strong>{fechaLarga(sumarDias(fecha, dias))}</strong>
-            </p>
-          )}
-        </>
-      )
-    }
     case 'riego':
       return (
         <>

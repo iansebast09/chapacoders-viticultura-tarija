@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { mensajeDeError } from '../lib/errores.js'
 import { supabase } from '../lib/supabase.js'
 
-const VACIO = { terrenos: [], parcelas: [], actividades: [], tareas: [] }
+const VACIO = { terrenos: [], parcelas: [], actividades: [] }
 
 // Carga todo lo del productor y permite reflejar los cambios sin recargar.
 export function useDatosProductor(productorId) {
@@ -24,16 +24,13 @@ export function useDatosProductor(productorId) {
       consultar('terrenos'),
       consultar('parcelas'),
       consultar('bitacora_actividades', 'fecha'),
-      consultar('tareas_recordatorios'),
     ]).then((respuestas) => {
       if (!vigente) return
       const fallo = respuestas.find((r) => r.error)?.error
       if (fallo) setError(mensajeDeError(fallo))
       else {
-        const [terrenos, parcelas, actividades, tareas] = respuestas.map(
-          (r) => r.data,
-        )
-        setDatos({ terrenos, parcelas, actividades, tareas })
+        const [terrenos, parcelas, actividades] = respuestas.map((r) => r.data)
+        setDatos({ terrenos, parcelas, actividades })
         setError('')
       }
       setCargando(false)
@@ -50,7 +47,11 @@ export function useDatosProductor(productorId) {
   }, [])
 
   const agregar = useCallback((coleccion, fila) => {
-    setDatos((d) => ({ ...d, [coleccion]: [fila, ...d[coleccion]] }))
+    setDatos((d) => ({
+      ...d,
+      // Una fila sincronizada puede haber llegado ya con la carga inicial
+      [coleccion]: [fila, ...d[coleccion].filter((f) => f.id !== fila.id)],
+    }))
   }, [])
 
   const reemplazar = useCallback((coleccion, fila) => {

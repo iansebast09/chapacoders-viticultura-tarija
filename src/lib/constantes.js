@@ -52,11 +52,41 @@ export const CAPAS_MAPA = {
 // Debe coincidir con el cálculo de supabase/schema.sql
 export const KG_POR_QUINTAL = 46
 
-export const TANQUES = [
-  'T-01 Moscatel',
-  'T-02 Tannat',
-  'T-03 Malbec',
-  'T-04 Cabernet',
+// Rendimiento estándar; debe coincidir con supabase/schema.sql
+export const LITROS_POR_QUINTAL = 32
+
+export const ESTADOS_TANQUE = ['Vacío', 'Recibiendo', 'Fermentando', 'Reposo']
+
+export const TANQUES_INICIALES = [
+  { codigo: 'T-01', variedad: 'Moscatel de Alejandría' },
+  { codigo: 'T-02', variedad: 'Tannat' },
+  { codigo: 'T-03', variedad: 'Malbec' },
+  { codigo: 'T-04', variedad: 'Cabernet Sauvignon' },
+].map((t) => ({ ...t, capacidad_litros: 5000 }))
+
+export const ESTADOS_TURNO = [
+  'Entregado',
+  'En báscula',
+  'En espera',
+  'Pendiente',
+  'No se presentó',
+]
+
+const ESTILOS_DE_TURNO = {
+  Entregado: 'bg-emerald-100 text-emerald-800',
+  'En báscula': 'bg-violet-100 text-violet-800',
+  'En espera': 'bg-sky-100 text-sky-800',
+  Pendiente: 'bg-amber-100 text-amber-900',
+  'No se presentó': 'bg-red-100 text-red-800',
+}
+
+export const estiloDeTurno = (estado) =>
+  ESTILOS_DE_TURNO[estado] ?? 'bg-stone-200'
+
+export const REQUISITOS_TURNO = [
+  'Uva cosechada con higiene',
+  'Carpa limpia sobre la carga',
+  'Cédula de identidad (CI) del productor o transportista',
 ]
 
 export const REQUISITOS_RECEPCION = [

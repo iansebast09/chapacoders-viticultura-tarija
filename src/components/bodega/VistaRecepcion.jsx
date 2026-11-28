@@ -2,14 +2,10 @@ import { ChevronRight, CircleCheck } from 'lucide-react'
 import { useState } from 'react'
 import { formatearNumero } from '../../lib/constantes.js'
 import { fechaLarga, hoyISO } from '../../utils/fechas.js'
+import { describirLote, porTurno } from '../../utils/vendimia.js'
 import { Vacio } from '../Avisos.jsx'
 import Papeleta from '../Papeleta.jsx'
 import FormularioRecepcion from './FormularioRecepcion.jsx'
-
-const porTurno = (a, b) =>
-  `${a.fecha_turno} ${a.hora_turno}`.localeCompare(
-    `${b.fecha_turno} ${b.hora_turno}`,
-  )
 
 export default function VistaRecepcion({
   bodegaId,
@@ -19,25 +15,26 @@ export default function VistaRecepcion({
   recepciones,
   perfiles,
   parcelas,
+  tanques,
+  errorTanques,
+  loteInicial,
   onCambio,
+  onTanquesCambiados,
 }) {
-  const [elegido, setElegido] = useState(null)
+  // Se puede llegar con un lote ya elegido desde Fichas y turnos
+  const [elegido, setElegido] = useState(() => {
+    const lote = postulaciones.find(
+      (p) => p.id === loteInicial && p.estado === 'aceptado',
+    )
+    return lote ? describirLote(lote, { perfiles, parcelas }) : null
+  })
   const [emitida, setEmitida] = useState(null)
 
   const propias = new Map(
     convocatorias.filter((c) => c.bodega_id === bodegaId).map((c) => [c.id, c]),
   )
-  // Añade a cada postulación los nombres que se muestran en pantalla
-  const describir = (postulacion) => {
-    const parcela = parcelas.find((p) => p.id === postulacion.parcela_id)
-    return {
-      ...postulacion,
-      vinedo: perfiles.find((p) => p.id === postulacion.productor_id)
-        ?.organizacion,
-      parcela: parcela?.nombre,
-      variedad: parcela?.variedad,
-    }
-  }
+  const describir = (postulacion) =>
+    describirLote(postulacion, { perfiles, parcelas })
 
   const pendientes = postulaciones
     .filter((p) => p.estado === 'aceptado' && propias.has(p.convocatoria_id))
@@ -71,6 +68,9 @@ export default function VistaRecepcion({
           lote={elegido}
           brixMinimo={Number(propias.get(elegido.convocatoria_id)?.brix_minimo)}
           bodegaId={bodegaId}
+          tanques={tanques}
+          errorTanques={errorTanques}
+          onTanquesCreados={onTanquesCambiados}
           onRegistrada={(recepcion) => {
             setElegido(null)
             setEmitida(recepcion)

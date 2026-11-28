@@ -1,5 +1,4 @@
-import { CircleCheck, LoaderCircle, TriangleAlert } from 'lucide-react'
-import { fechaCorta } from '../utils/fechas.js'
+import { LoaderCircle } from 'lucide-react'
 
 export function Cargando({ texto = 'Cargando…' }) {
   return (
@@ -28,20 +27,6 @@ export function Vacio({ children }) {
   return (
     <p className="rounded-2xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">
       {children}
-    </p>
-  )
-}
-
-export function BadgeCarencia({ carencia }) {
-  return carencia ? (
-    <p className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white">
-      <TriangleAlert className="size-4 shrink-0" />
-      En carencia — No cosechar hasta {fechaCorta(carencia.hasta)}
-    </p>
-  ) : (
-    <p className="flex items-center gap-1.5 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-      <CircleCheck className="size-4 shrink-0" />
-      Apta para cosechar
     </p>
   )
 }

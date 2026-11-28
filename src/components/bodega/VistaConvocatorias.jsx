@@ -43,6 +43,8 @@ export default function VistaConvocatorias({
   perfiles,
   parcelas,
   onCambio,
+  onPostulacion,
+  onIrAFichas,
   onIrARecepcion,
 }) {
   const [analizando, setAnalizando] = useState(null)
@@ -180,6 +182,13 @@ export default function VistaConvocatorias({
                 <button
                   type="button"
                   className="boton-secundario"
+                  onClick={() => onIrAFichas(decidida.fecha_turno)}
+                >
+                  Ver en Fichas y turnos
+                </button>
+                <button
+                  type="button"
+                  className="boton-secundario"
                   onClick={onIrARecepcion}
                 >
                   Ir a Recepción
@@ -223,7 +232,7 @@ export default function VistaConvocatorias({
           onDecidida={(postulacion) => {
             setAnalizando(null)
             setDecidida(postulacion)
-            onCambio()
+            onPostulacion(postulacion)
           }}
           onCerrar={() => setAnalizando(null)}
         />

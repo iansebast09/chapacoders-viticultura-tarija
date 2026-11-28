@@ -54,7 +54,7 @@ export default function MapaBase({ controles, children }) {
             type="button"
             aria-pressed={capa === clave}
             onClick={() => setCapa(clave)}
-            className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold ${
+            className={`min-h-11 cursor-pointer rounded-md px-3 text-xs font-semibold sm:min-h-9 ${
               capa === clave
                 ? 'bg-vino-700 text-white'
                 : 'text-stone-700 hover:bg-stone-100'

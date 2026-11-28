@@ -1,4 +1,4 @@
-import { CalendarCheck, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { CalendarCheck, LoaderCircle } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useConsultas } from '../../hooks/useConsultas.js'
 import { GENERAL } from '../../lib/categorias.js'
@@ -6,22 +6,20 @@ import { TIPOS_VINEDO, formatearNumero } from '../../lib/constantes.js'
 import { cargarBitacoraAutorizada, pedir } from '../../lib/consultas.js'
 import { mensajeDeError } from '../../lib/errores.js'
 import { supabase } from '../../lib/supabase.js'
-import { fechaLarga, hoyISO } from '../../utils/fechas.js'
-import { carenciaEnFecha, etapaValida } from '../../utils/vinedo.js'
-import { BadgeCarencia, Cargando, ErrorDeCarga, Vacio } from '../Avisos.jsx'
+import { hoyISO } from '../../utils/fechas.js'
+import { etapaValida } from '../../utils/vinedo.js'
+import { Cargando, ErrorDeCarga, Vacio } from '../Avisos.jsx'
 import ListaActividades from '../ListaActividades.jsx'
 import Modal from '../Modal.jsx'
+import EvaluacionIA from './EvaluacionIA.jsx'
 
-function Decision({ postulacion, actividades, onDecidida, onOcupado }) {
+function Decision({ postulacion, onDecidida, onOcupado }) {
   const [accion, setAccion] = useState(null) // 'aceptar' | 'rechazar'
   const [fecha, setFecha] = useState('')
   const [hora, setHora] = useState('')
   const [nota, setNota] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
-
-  const carencia =
-    fecha && carenciaEnFecha(postulacion.parcela_id, actividades, fecha)
 
   const decidir = async (cambios) => {
     setError('')
@@ -47,7 +45,13 @@ function Decision({ postulacion, actividades, onDecidida, onOcupado }) {
     if (!fecha || fecha < hoyISO())
       return setError('Elige una fecha de entrega de hoy en adelante.')
     if (!hora) return setError('Elige la hora de entrega.')
-    decidir({ estado: 'aceptado', fecha_turno: fecha, hora_turno: hora })
+    // La ficha F-XXXX la genera la base al pasar a «aceptado»
+    decidir({
+      estado: 'aceptado',
+      fecha_turno: fecha,
+      hora_turno: hora,
+      estado_turno: 'Pendiente',
+    })
   }
 
   const rechazar = (evento) => {
@@ -76,7 +80,7 @@ function Decision({ postulacion, actividades, onDecidida, onOcupado }) {
   )
 
   return (
-    <div className="space-y-3 border-t border-stone-200 pt-4">
+    <div className="sticky bottom-0 -mx-4 -mb-4 space-y-3 border-t border-stone-200 bg-white px-4 py-3 shadow-[0_-4px_12px_rgb(0_0_0/0.06)]">
       {!accion && (
         <div className="flex flex-col gap-2 sm:flex-row">
           <button
@@ -126,16 +130,6 @@ function Decision({ postulacion, actividades, onDecidida, onOcupado }) {
               />
             </label>
           </div>
-          {carencia && (
-            <p
-              role="alert"
-              className="flex gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
-            >
-              <TriangleAlert className="size-5 shrink-0" />
-              En la fecha elegida la parcela seguirá en carencia hasta el{' '}
-              {fechaLarga(carencia.hasta)}. Elige una fecha posterior.
-            </p>
-          )}
           {botones('Confirmar turno', 'boton-primario')}
         </form>
       )}
@@ -184,7 +178,7 @@ export default function AnalisisBitacora({
         supabase
           .from('parcelas')
           .select(
-            'nombre, variedad, hectareas, fecha_plantacion, tipo_vinedo, sistema_conduccion, etapa_actual',
+            'nombre, variedad, hectareas, produccion_estimada_kg, fecha_plantacion, tipo_vinedo, sistema_conduccion, etapa_actual',
           )
           .eq('id', postulacion.parcela_id)
           .single(),
@@ -238,12 +232,12 @@ export default function AnalisisBitacora({
             </p>
           </div>
 
-          <BadgeCarencia
-            carencia={carenciaEnFecha(
-              postulacion.parcela_id,
-              datos.actividades,
-              hoyISO(),
-            )}
+          {/* El diagnóstico queda arriba de la bitácora */}
+          <EvaluacionIA
+            convocatoria={convocatoria}
+            postulacion={postulacion}
+            parcela={datos.parcela}
+            actividades={datos.actividades}
           />
 
           <section className="space-y-3">
@@ -265,7 +259,6 @@ export default function AnalisisBitacora({
           {postulacion.estado === 'postulado' && (
             <Decision
               postulacion={postulacion}
-              actividades={datos.actividades}
               onDecidida={onDecidida}
               onOcupado={setOcupado}
             />

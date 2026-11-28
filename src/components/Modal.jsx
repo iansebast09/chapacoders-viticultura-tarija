@@ -49,7 +49,7 @@ export default function Modal({
           onClick={cerrar}
           disabled={bloqueado}
           aria-label="Cerrar"
-          className="cursor-pointer rounded-lg p-2 hover:bg-stone-100"
+          className="flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-stone-100"
         >
           <X className="size-5" />
         </button>

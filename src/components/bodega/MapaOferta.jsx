@@ -4,6 +4,7 @@ import {
   CircleMarker,
   Marker,
   Pane,
+  Popup,
   Tooltip,
   useMap,
   useMapEvents,
@@ -12,22 +13,15 @@ import { ZOOM_INICIAL } from '../../lib/constantes.js'
 import { esPoligonoValido } from '../../utils/geoUtils.js'
 import { ContornoTerreno, PoligonoParcela } from '../mapa/Capas.jsx'
 import MapaBase from '../mapa/MapaBase.jsx'
-import PopupComercial from './PopupComercial.jsx'
+import PerfilVinedo from './PerfilVinedo.jsx'
 
 // Por debajo de este zoom las parcelas miden pocos píxeles
 const ZOOM_DETALLE = 15
 
-// Informa qué área del mapa se está viendo y a qué zoom.
-function ObservadorDeVista({ onCambiar }) {
+function ObservadorDeZoom({ onCambiar }) {
   const mapa = useMapEvents({
-    moveend: () => onCambiar({ limites: mapa.getBounds(), zoom: mapa.getZoom() }),
-    resize: () => onCambiar({ limites: mapa.getBounds(), zoom: mapa.getZoom() }),
+    zoomend: () => onCambiar(mapa.getZoom()),
   })
-
-  useEffect(() => {
-    onCambiar({ limites: mapa.getBounds(), zoom: mapa.getZoom() })
-  }, [mapa, onCambiar])
-
   return null
 }
 
@@ -49,86 +43,64 @@ function Enfocar({ enfoque }) {
   return null
 }
 
-function datosDeParcela(parcela) {
-  return {
-    productor: parcela.productor,
-    ubicacion: [parcela.terreno?.nombre, parcela.nombre]
-      .filter(Boolean)
-      .join(' / '),
-    variedad: parcela.variedad,
-    hectareas: parcela.hectareas,
-    kg: parcela.produccion_estimada_kg,
-  }
-}
-
-function datosDeTerreno(terreno, parcelas) {
-  const propias = parcelas.filter((p) => p.terreno_id === terreno.id)
-  const variedades = [...new Set(propias.map((p) => p.variedad))]
-  return {
-    productor: terreno.productor,
-    ubicacion: terreno.nombre,
-    variedad: variedades.join(', ') || 'Sin parcelas registradas',
-    hectareas: terreno.hectareas_totales,
-    kg: propias.reduce((s, p) => s + Number(p.produccion_estimada_kg), 0),
-  }
-}
-
 export default function MapaOferta({
   vinedos,
   terrenos,
   parcelas,
   enfoque,
-  onVista,
   onSeleccionar,
 }) {
   const [zoom, setZoom] = useState(ZOOM_INICIAL)
   const alejado = zoom < ZOOM_DETALLE
+  const vinedoDe = new Map(vinedos.map((v) => [v.id, v]))
 
-  // Estable entre renders para no volver a suscribir al observador
-  const [cambiarVista] = useState(() => (vista) => {
-    setZoom(vista.zoom)
-    onVista(vista.limites)
-  })
+  // Terrenos, parcelas y pines muestran el mismo perfil del viñedo
+  const popup = (productorId) => {
+    const vinedo = vinedoDe.get(productorId)
+    return (
+      vinedo && (
+        <Popup>
+          <div className="min-w-52">
+            <PerfilVinedo vinedo={vinedo} />
+          </div>
+        </Popup>
+      )
+    )
+  }
 
   return (
     <MapaBase>
-      <ObservadorDeVista onCambiar={cambiarVista} />
+      <ObservadorDeZoom onCambiar={setZoom} />
       <Enfocar enfoque={enfoque} />
 
       {/* Los terrenos van debajo para que sus parcelas reciban el clic */}
       <Pane name="terrenos" style={{ zIndex: 390 }}>
         {terrenos.map((terreno) => (
           <ContornoTerreno key={terreno.id} poligono={terreno.poligono}>
-            <PopupComercial {...datosDeTerreno(terreno, parcelas)} />
+            {popup(terreno.productor_id)}
           </ContornoTerreno>
         ))}
       </Pane>
 
-      {parcelas.map((parcela) => {
-        const popup = <PopupComercial {...datosDeParcela(parcela)} />
-
-        if (!esPoligonoValido(parcela.poligono)) {
-          return (
-            <Marker
-              key={parcela.id}
-              position={[parcela.lat, parcela.lng]}
-              title={parcela.nombre}
-            >
-              {popup}
-            </Marker>
-          )
-        }
-
-        return (
+      {parcelas.map((parcela) =>
+        esPoligonoValido(parcela.poligono) ? (
           <PoligonoParcela
             key={parcela.id}
             poligono={parcela.poligono}
             color={parcela.color}
           >
-            {popup}
+            {popup(parcela.productor_id)}
           </PoligonoParcela>
-        )
-      })}
+        ) : (
+          <Marker
+            key={parcela.id}
+            position={[parcela.lat, parcela.lng]}
+            title={vinedoDe.get(parcela.productor_id)?.organizacion}
+          >
+            {popup(parcela.productor_id)}
+          </Marker>
+        ),
+      )}
 
       {/* Con el mapa alejado, un pin con nombre señala cada viñedo */}
       {alejado &&

@@ -1,18 +1,8 @@
 import { Pencil } from 'lucide-react'
 import { TIPOS_VINEDO, formatearNumero } from '../../lib/constantes.js'
-import { hoyISO } from '../../utils/fechas.js'
-import { carenciaEnFecha } from '../../utils/vinedo.js'
-import { BadgeCarencia } from '../Avisos.jsx'
 import EtapaStepper from './EtapaStepper.jsx'
 
-export default function TarjetasParcelas({
-  parcelas,
-  actividades,
-  onEtapa,
-  onEditar,
-}) {
-  const hoy = hoyISO()
-
+export default function TarjetasParcelas({ parcelas, onEtapa, onEditar }) {
   return (
     <ul className="grid items-start gap-3 sm:grid-cols-2">
       {parcelas.map((parcela) => {
@@ -39,16 +29,12 @@ export default function TarjetasParcelas({
                   onClick={() => onEditar(parcela)}
                   aria-label={`Editar ${parcela.nombre}`}
                   title="Editar parcela"
-                  className="cursor-pointer rounded-lg p-2 text-stone-500 hover:bg-stone-100"
+                  className="flex size-11 cursor-pointer items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100"
                 >
                   <Pencil className="size-4" />
                 </button>
               )}
             </div>
-
-            <BadgeCarencia
-              carencia={carenciaEnFecha(parcela.id, actividades, hoy)}
-            />
 
             <div className="text-sm">
               <p className="text-vino-700">{parcela.variedad}</p>
