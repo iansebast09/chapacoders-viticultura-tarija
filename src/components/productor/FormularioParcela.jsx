@@ -1,59 +1,109 @@
 import { Check, LoaderCircle, Save } from 'lucide-react'
-import { useState } from 'react'
-import { VARIEDADES } from '../../lib/constantes.js'
+import { useEffect, useRef, useState } from 'react'
+import {
+  SISTEMAS_CONDUCCION,
+  TIPOS_VINEDO,
+  VARIEDADES,
+} from '../../lib/constantes.js'
 import { mensajeDeError } from '../../lib/errores.js'
 import { supabase } from '../../lib/supabase.js'
+import { hoyISO } from '../../utils/fechas.js'
 import {
   COLORES_PARCELA,
   calcularCentroide,
   calcularHectareasPoligono,
   problemaDePoligono,
 } from '../../utils/geoUtils.js'
+import { etapaValida } from '../../utils/vinedo.js'
+import Chips from '../Chips.jsx'
 import CampoHectareas from './CampoHectareas.jsx'
 
+// Crea una parcela (sin `parcela`) o edita una existente. Las parcelas
+// antiguas sin terreno se editan sin redibujar su área.
 export default function FormularioParcela({
+  productorId,
   terreno,
+  parcela,
   puntos,
   color,
   onColor,
   onGuardada,
   onCancelar,
 }) {
-  const [nombre, setNombre] = useState('')
-  const [variedad, setVariedad] = useState(VARIEDADES[0])
-  const [produccion, setProduccion] = useState('')
+  const [nombre, setNombre] = useState(parcela?.nombre ?? '')
+  const [variedad, setVariedad] = useState(parcela?.variedad ?? VARIEDADES[0])
+  const [produccion, setProduccion] = useState(
+    parcela ? String(parcela.produccion_estimada_kg) : '',
+  )
+  const [fechaPlantacion, setFechaPlantacion] = useState(
+    parcela?.fecha_plantacion ?? '',
+  )
+  const [tipo, setTipo] = useState(parcela?.tipo_vinedo ?? 'viejo')
+  const [sistema, setSistema] = useState(
+    parcela?.sistema_conduccion ?? 'Espaldera',
+  )
   const [guardando, setGuardando] = useState(false)
   // El error se recuerda junto al área que lo produjo: si cambia, desaparece
   const [fallido, setFallido] = useState(null)
   const error = fallido?.puntos === puntos ? fallido.texto : ''
   const setError = (texto) => setFallido({ texto, puntos })
 
+  const formulario = useRef(null)
+  const conArea = Boolean(terreno)
+  const areaCambiada = conArea && puntos !== parcela?.poligono
+
+  // Al editar desde una tarjeta, el formulario puede estar fuera de pantalla
+  useEffect(() => {
+    if (parcela) {
+      formulario.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [parcela])
+
   const guardar = async (evento) => {
     evento.preventDefault()
-    const problema = !nombre.trim()
-      ? 'Escribe el nombre de la parcela.'
-      : problemaDePoligono(puntos)
+    let problema = ''
+    if (!nombre.trim()) problema = 'Escribe el nombre de la parcela.'
+    else if (fechaPlantacion > hoyISO())
+      problema = 'La fecha de plantación no puede ser futura.'
+    else if (areaCambiada || !parcela) problema = problemaDePoligono(puntos)
     if (problema) return setError(problema)
 
     setError('')
     setGuardando(true)
-    const [lat, lng] = calcularCentroide(puntos)
-    const { data, error: fallo } = await supabase
-      .from('parcelas')
-      .insert({
-        productor_id: terreno.productor_id,
-        terreno_id: terreno.id,
-        nombre: nombre.trim(),
-        variedad,
-        hectareas: calcularHectareasPoligono(puntos),
-        produccion_estimada_kg: Number(produccion),
+
+    const datos = {
+      nombre: nombre.trim(),
+      variedad,
+      produccion_estimada_kg: Number(produccion),
+      color,
+      fecha_plantacion: fechaPlantacion || null,
+      tipo_vinedo: tipo,
+      sistema_conduccion: sistema,
+    }
+    // La etapa se avanza desde la tarjeta; aquí solo se ajusta si cambia el
+    // tipo de viñedo, para no pisar un avance hecho con el formulario abierto.
+    if (!parcela || tipo !== parcela.tipo_vinedo) {
+      datos.etapa_actual = etapaValida(tipo, parcela?.etapa_actual)
+    }
+    if (areaCambiada) {
+      const [lat, lng] = calcularCentroide(puntos)
+      Object.assign(datos, {
         poligono: puntos,
-        color,
+        hectareas: calcularHectareasPoligono(puntos),
         lat,
         lng,
       })
-      .select()
-      .single()
+    }
+
+    const tabla = supabase.from('parcelas')
+    const consulta = parcela
+      ? tabla.update(datos).eq('id', parcela.id)
+      : tabla.insert({
+          ...datos,
+          productor_id: productorId,
+          terreno_id: terreno.id,
+        })
+    const { data, error: fallo } = await consulta.select().single()
     setGuardando(false)
 
     if (fallo) return setError(mensajeDeError(fallo))
@@ -62,15 +112,26 @@ export default function FormularioParcela({
 
   return (
     <form
+      ref={formulario}
       onSubmit={guardar}
       className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
     >
       <div>
-        <h3 className="text-lg font-semibold">Nueva parcela</h3>
-        <p className="mt-1 text-sm text-stone-600">
-          Dibuja la porción de <strong>{terreno.nombre}</strong> que ocupa esta
-          parcela.
-        </p>
+        <h3 className="text-lg font-semibold">
+          {parcela ? 'Editar parcela' : 'Nueva parcela'}
+        </h3>
+        {conArea && (
+          <p className="mt-1 text-sm text-stone-600">
+            {parcela ? (
+              'Para cambiar el área, usa «Limpiar área» y vuelve a marcarla.'
+            ) : (
+              <>
+                Dibuja la porción de <strong>{terreno.nombre}</strong> que ocupa
+                esta parcela.
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       <label className="block space-y-1">
@@ -99,6 +160,40 @@ export default function FormularioParcela({
         </select>
       </label>
 
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">Fecha de plantación</span>
+        <input
+          className="campo"
+          type="date"
+          value={fechaPlantacion}
+          max={hoyISO()}
+          onChange={(e) => setFechaPlantacion(e.target.value)}
+        />
+      </label>
+
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">Tipo de viñedo</span>
+        <select
+          className="campo"
+          value={tipo}
+          onChange={(e) => setTipo(e.target.value)}
+        >
+          {TIPOS_VINEDO.map(({ valor, etiqueta }) => (
+            <option key={valor} value={valor}>
+              {etiqueta}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <Chips
+        leyenda="Sistema de conducción"
+        nombre="sistema"
+        opciones={SISTEMAS_CONDUCCION}
+        valor={sistema}
+        onCambiar={setSistema}
+      />
+
       <fieldset>
         <legend className="mb-2 text-sm font-medium">Color identificador</legend>
         <div className="flex flex-wrap gap-2">
@@ -123,7 +218,7 @@ export default function FormularioParcela({
         </div>
       </fieldset>
 
-      <CampoHectareas puntos={puntos} />
+      {conArea && <CampoHectareas puntos={puntos} />}
 
       <label className="block space-y-1">
         <span className="text-sm font-medium">Producción estimada (kg)</span>
@@ -163,7 +258,7 @@ export default function FormularioParcela({
           ) : (
             <Save className="size-4" />
           )}
-          Guardar parcela
+          {parcela ? 'Guardar cambios' : 'Guardar parcela'}
         </button>
       </div>
     </form>

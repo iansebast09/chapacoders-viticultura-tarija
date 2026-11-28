@@ -1,143 +1,101 @@
-import L from 'leaflet'
-import { LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import MapaOferta from '../components/bodega/MapaOferta.jsx'
+import { Map, Scale, ScrollText, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { Cargando, ErrorDeCarga } from '../components/Avisos.jsx'
+import BarraPestanas from '../components/BarraPestanas.jsx'
+import VistaConvocatorias from '../components/bodega/VistaConvocatorias.jsx'
+import VistaMapa from '../components/bodega/VistaMapa.jsx'
+import VistaRecepcion from '../components/bodega/VistaRecepcion.jsx'
 import Encabezado from '../components/Encabezado.jsx'
 import { useAuth } from '../context/useAuth.js'
-import { formatearNumero } from '../lib/constantes.js'
-import { mensajeDeError } from '../lib/errores.js'
-import { supabase } from '../lib/supabase.js'
-import { esPoligonoValido } from '../utils/geoUtils.js'
+import { useConsultas } from '../hooks/useConsultas.js'
+import { cargarMercado, cargarOferta } from '../lib/consultas.js'
 
-// Privacidad por diseño: la bodega consulta únicamente datos comerciales.
-const COLUMNAS_PARCELA = `
-  id, terreno_id, nombre, variedad, hectareas, produccion_estimada_kg,
-  lat, lng, poligono, color,
-  productor:perfiles ( nombre, organizacion ),
-  terreno:terrenos ( nombre )
-`
-const COLUMNAS_TERRENO = `
-  id, nombre, poligono, hectareas_totales, centro_lat, centro_lng,
-  productor:perfiles ( nombre, organizacion )
-`
-
-const estaEnPantalla = (parcela, limites) =>
-  esPoligonoValido(parcela.poligono)
-    ? limites.intersects(L.latLngBounds(parcela.poligono))
-    : limites.contains([parcela.lat, parcela.lng])
+const PESTANAS = [
+  { clave: 'mapa', texto: 'Mapa y Viñedos', Icono: Map },
+  {
+    clave: 'convocatorias',
+    texto: 'Convocatorias y Postulaciones',
+    Icono: ScrollText,
+  },
+  { clave: 'recepcion', texto: 'Recepción y Báscula', Icono: Scale },
+]
 
 export default function BodegaDashboard() {
   const { perfil } = useAuth()
-  const [oferta, setOferta] = useState({ terrenos: [], parcelas: [] })
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [limites, setLimites] = useState(null)
-  const [intento, setIntento] = useState(0)
+  const [pestana, setPestana] = useState('mapa')
+  // Cargas separadas: el mapa funciona aunque falle la parte de convocatorias
+  const oferta = useConsultas(cargarOferta)
+  const mercado = useConsultas(cargarMercado)
 
-  useEffect(() => {
-    let vigente = true
-    const consultar = (tabla, columnas) =>
-      supabase
-        .from(tabla)
-        .select(columnas)
-        .order('created_at', { ascending: false })
-
-    Promise.all([
-      consultar('terrenos', COLUMNAS_TERRENO),
-      consultar('parcelas', COLUMNAS_PARCELA),
-    ]).then(([resTerrenos, resParcelas]) => {
-      if (!vigente) return
-      const fallo = resTerrenos.error ?? resParcelas.error
-      if (fallo) setError(mensajeDeError(fallo))
-      else {
-        setOferta({ terrenos: resTerrenos.data, parcelas: resParcelas.data })
-        setError('')
-      }
-      setCargando(false)
-    })
-
-    return () => {
-      vigente = false
-    }
-  }, [intento])
-
-  const actualizar = () => {
-    setCargando(true)
-    setIntento((n) => n + 1)
+  const recargarTodo = () => {
+    oferta.recargar()
+    mercado.recargar()
   }
 
-  const { terrenos, parcelas } = oferta
-  const visibles = limites
-    ? parcelas.filter((p) => estaEnPantalla(p, limites))
-    : parcelas
-  const kgVisibles = visibles.reduce(
-    (suma, p) => suma + Number(p.produccion_estimada_kg),
-    0,
-  )
+  const cambiarPestana = (nueva) => {
+    setPestana(nueva)
+    recargarTodo()
+    window.scrollTo({ top: 0 })
+  }
+
+  const gestion = () => {
+    if (oferta.cargando || mercado.cargando) return <Cargando />
+    if (!oferta.datos || !mercado.datos)
+      return (
+        <ErrorDeCarga
+          mensaje={mercado.error || oferta.error}
+          onReintentar={recargarTodo}
+        />
+      )
+
+    const comunes = {
+      bodegaId: perfil.id,
+      ...oferta.datos,
+      ...mercado.datos,
+      onCambio: mercado.recargar,
+    }
+    return pestana === 'convocatorias' ? (
+      <VistaConvocatorias
+        {...comunes}
+        onIrARecepcion={() => cambiarPestana('recepcion')}
+      />
+    ) : (
+      <VistaRecepcion {...comunes} bodega={perfil.organizacion} />
+    )
+  }
+
+  const enMapa = pestana === 'mapa'
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div
+      className={`flex min-h-dvh flex-col pb-16 sm:pb-0 ${enMapa ? 'lg:h-dvh' : ''}`}
+    >
       <Encabezado titulo={perfil.organizacion} subtitulo={perfil.nombre}>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-800">
           <ShieldCheck className="size-3.5 shrink-0" />
-          Privacidad protegida: vista comercial agregada
+          {enMapa
+            ? 'Privacidad protegida: vista comercial agregada'
+            : 'Bitácoras solo con autorización del productor'}
         </span>
       </Encabezado>
 
-      <main className="relative isolate min-h-0 flex-1">
-        <MapaOferta terrenos={terrenos} parcelas={parcelas} onVista={setLimites} />
+      <BarraPestanas
+        pestanas={PESTANAS}
+        activa={pestana}
+        onCambiar={cambiarPestana}
+      />
 
-        <aside
-          aria-label="Resumen de oferta"
-          className="absolute top-3 right-3 z-[1000] w-64 rounded-2xl border border-stone-200 bg-white/95 p-4 shadow-lg"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Oferta en el mapa</h2>
-            <button
-              type="button"
-              onClick={actualizar}
-              disabled={cargando}
-              aria-label="Actualizar oferta"
-              title="Actualizar oferta"
-              className="cursor-pointer rounded-md p-1.5 text-stone-500 hover:bg-stone-100 disabled:cursor-wait"
-            >
-              {cargando ? (
-                <LoaderCircle className="size-4 animate-spin" />
-              ) : (
-                <RefreshCw className="size-4" />
-              )}
-            </button>
-          </div>
-
-          {error ? (
-            <p role="alert" className="mt-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : (
-            <>
-              <dl className="mt-2 grid grid-cols-2 gap-2">
-                <div className="rounded-lg bg-vino-50 p-2">
-                  <dt className="text-xs text-stone-600">Parcelas</dt>
-                  <dd className="text-xl font-bold text-vino-800">
-                    {formatearNumero(visibles.length)}
-                  </dd>
-                </div>
-                <div className="rounded-lg bg-vino-50 p-2">
-                  <dt className="text-xs text-stone-600">Kg disponibles</dt>
-                  <dd className="text-xl font-bold break-words text-vino-800">
-                    {formatearNumero(kgVisibles)}
-                  </dd>
-                </div>
-              </dl>
-              <p className="mt-2 text-xs text-stone-500">
-                {!cargando && parcelas.length === 0
-                  ? 'Todavía no hay parcelas registradas.'
-                  : `Visibles en pantalla, de ${parcelas.length} registradas.`}
-              </p>
-            </>
-          )}
-        </aside>
+      {/* El mapa se oculta sin desmontarse para conservar la vista */}
+      <main
+        hidden={!enMapa}
+        className={`relative isolate flex-1 flex-col lg:min-h-0 ${enMapa ? 'flex' : ''}`}
+      >
+        <VistaMapa oferta={oferta} mercado={mercado} />
       </main>
+
+      {!enMapa && (
+        <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">{gestion()}</main>
+      )}
     </div>
   )
 }

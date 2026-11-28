@@ -22,7 +22,10 @@ function VolarAUbicacion({ posicion }) {
   const mapa = useMap()
 
   useEffect(() => {
-    if (posicion) mapa.flyTo(posicion, 17)
+    if (!posicion) return
+    // Con la pestaña oculta el mapa no tiene tamaño y no se puede animar
+    if (mapa.getContainer().offsetWidth > 0) mapa.flyTo(posicion, 17)
+    else mapa.setView(posicion, 17, { animate: false })
   }, [mapa, posicion])
 
   return null
@@ -40,7 +43,7 @@ export default function MapaProductor({
   terrenos,
   parcelas,
   seleccionado,
-  modo,
+  dibujando,
   puntos,
   color,
   onAgregarPunto,
@@ -48,7 +51,6 @@ export default function MapaProductor({
   ubicacion,
   barra,
 }) {
-  const dibujando = modo !== 'ver'
   const parcelasDelTerreno = seleccionado
     ? parcelas.filter((p) => p.terreno_id === seleccionado.id)
     : []

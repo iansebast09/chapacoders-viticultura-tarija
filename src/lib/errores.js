@@ -18,5 +18,15 @@ export function mensajeDeError(error) {
   if (['PGRST200', 'PGRST204', 'PGRST205', '42P01', '42703'].includes(error?.code))
     return 'La base de datos no está actualizada. Ejecuta supabase/schema.sql en el SQL Editor de Supabase.'
 
+  // Un valor nuevo (p. ej. otra variedad) que la base todavía no admite
+  if (error?.code === '23514' && /variedad/i.test(texto))
+    return 'La base de datos no está actualizada. Ejecuta supabase/schema.sql en el SQL Editor de Supabase.'
+
+  if (error?.code === '23505' && /postulaciones_activa/.test(texto))
+    return 'Esa parcela ya está postulada a esta convocatoria.'
+  // La fila que se quería cambiar ya no está en el estado esperado
+  if (error?.code === 'PGRST116')
+    return 'El registro cambió mientras tanto. Actualiza e inténtalo de nuevo.'
+
   return texto || 'Ocurrió un error inesperado.'
 }

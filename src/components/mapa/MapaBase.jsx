@@ -1,10 +1,27 @@
-import { useState } from 'react'
-import { MapContainer, TileLayer } from 'react-leaflet'
+import { useEffect, useState } from 'react'
+import { MapContainer, TileLayer, useMap } from 'react-leaflet'
 import {
   CAPAS_MAPA,
   CENTRO_TARIJA,
   ZOOM_INICIAL,
 } from '../../lib/constantes.js'
+
+// Leaflet no detecta que su contenedor cambió (p. ej. al volver de otra
+// pestaña): hay que avisarle.
+function AjustarTamano() {
+  const mapa = useMap()
+
+  useEffect(() => {
+    const contenedor = mapa.getContainer()
+    const observador = new ResizeObserver(() => {
+      if (contenedor.offsetWidth > 0) mapa.invalidateSize()
+    })
+    observador.observe(contenedor)
+    return () => observador.disconnect()
+  }, [mapa])
+
+  return null
+}
 
 // Mapa común a toda la app: arranca en el Valle Central de Tarija
 // con vista satelital híbrida y permite cambiar de capa.
@@ -22,6 +39,7 @@ export default function MapaBase({ controles, children }) {
         className="h-full w-full"
       >
         <TileLayer key={capa} {...CAPAS_MAPA[capa]} />
+        <AjustarTamano />
         {children}
       </MapContainer>
 

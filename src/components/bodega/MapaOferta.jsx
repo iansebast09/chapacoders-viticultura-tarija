@@ -1,12 +1,20 @@
+import L from 'leaflet'
 import { useEffect, useState } from 'react'
-import { Marker, Pane, useMapEvents } from 'react-leaflet'
+import {
+  CircleMarker,
+  Marker,
+  Pane,
+  Tooltip,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet'
 import { ZOOM_INICIAL } from '../../lib/constantes.js'
 import { esPoligonoValido } from '../../utils/geoUtils.js'
-import { ContornoTerreno, PoligonoParcela, PuntoDeColor } from '../mapa/Capas.jsx'
+import { ContornoTerreno, PoligonoParcela } from '../mapa/Capas.jsx'
 import MapaBase from '../mapa/MapaBase.jsx'
 import PopupComercial from './PopupComercial.jsx'
 
-// Por debajo de este zoom una parcela mide pocos píxeles
+// Por debajo de este zoom las parcelas miden pocos píxeles
 const ZOOM_DETALLE = 15
 
 // Informa qué área del mapa se está viendo y a qué zoom.
@@ -19,6 +27,24 @@ function ObservadorDeVista({ onCambiar }) {
   useEffect(() => {
     onCambiar({ limites: mapa.getBounds(), zoom: mapa.getZoom() })
   }, [mapa, onCambiar])
+
+  return null
+}
+
+// Vuela al viñedo elegido. Cada selección es un objeto nuevo, así que se puede
+// volver a elegir el mismo, y refrescar los datos no mueve el mapa.
+function Enfocar({ enfoque }) {
+  const mapa = useMap()
+
+  useEffect(() => {
+    if (enfoque?.puntos.length && mapa.getContainer().offsetWidth > 0) {
+      mapa.flyToBounds(L.latLngBounds(enfoque.puntos), {
+        padding: [60, 60],
+        maxZoom: 17,
+        duration: 1.2,
+      })
+    }
+  }, [mapa, enfoque])
 
   return null
 }
@@ -47,7 +73,14 @@ function datosDeTerreno(terreno, parcelas) {
   }
 }
 
-export default function MapaOferta({ terrenos, parcelas, onVista }) {
+export default function MapaOferta({
+  vinedos,
+  terrenos,
+  parcelas,
+  enfoque,
+  onVista,
+  onSeleccionar,
+}) {
   const [zoom, setZoom] = useState(ZOOM_INICIAL)
   const alejado = zoom < ZOOM_DETALLE
 
@@ -60,6 +93,7 @@ export default function MapaOferta({ terrenos, parcelas, onVista }) {
   return (
     <MapaBase>
       <ObservadorDeVista onCambiar={cambiarVista} />
+      <Enfocar enfoque={enfoque} />
 
       {/* Los terrenos van debajo para que sus parcelas reciban el clic */}
       <Pane name="terrenos" style={{ zIndex: 390 }}>
@@ -96,31 +130,29 @@ export default function MapaOferta({ terrenos, parcelas, onVista }) {
         )
       })}
 
-      {/* Con el mapa alejado, un punto de color señala cada área */}
+      {/* Con el mapa alejado, un pin con nombre señala cada viñedo */}
       {alejado &&
-        parcelas
-          .filter((p) => esPoligonoValido(p.poligono))
-          .map((parcela) => (
-            <PuntoDeColor
-              key={parcela.id}
-              posicion={[parcela.lat, parcela.lng]}
-              color={parcela.color}
+        vinedos
+          .filter((v) => v.posicion)
+          .map((vinedo) => (
+            <CircleMarker
+              key={vinedo.id}
+              center={vinedo.posicion}
+              radius={9}
+              pathOptions={{
+                color: '#FFFFFF',
+                weight: 3,
+                fillColor: '#7a1f3d',
+                fillOpacity: 1,
+              }}
+              eventHandlers={{
+                click: () => onSeleccionar(vinedo.id, 'mapa'),
+              }}
             >
-              <PopupComercial {...datosDeParcela(parcela)} />
-            </PuntoDeColor>
-          ))}
-
-      {alejado &&
-        terrenos
-          .filter((t) => !parcelas.some((p) => p.terreno_id === t.id))
-          .map((terreno) => (
-            <PuntoDeColor
-              key={terreno.id}
-              posicion={[terreno.centro_lat, terreno.centro_lng]}
-              color="#EAB308"
-            >
-              <PopupComercial {...datosDeTerreno(terreno, parcelas)} />
-            </PuntoDeColor>
+              <Tooltip permanent direction="top" offset={[0, -10]}>
+                <strong>{vinedo.organizacion}</strong>
+              </Tooltip>
+            </CircleMarker>
           ))}
     </MapaBase>
   )

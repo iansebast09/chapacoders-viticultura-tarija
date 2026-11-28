@@ -1,11 +1,20 @@
-// Debe coincidir con el CHECK de `parcelas.variedad` en supabase/schema.sql
+// Estas listas deben coincidir con los CHECK de supabase/schema.sql
 export const VARIEDADES = [
   'Moscatel de Alejandría',
-  'Tannat',
+  'Malbec',
   'Cabernet Sauvignon',
+  'Tannat',
   'Syrah',
+  'Marselan',
   'Otra',
 ]
+
+export const TIPOS_VINEDO = [
+  { valor: 'nuevo', etiqueta: 'Viñedo nuevo (0-32 meses)', corto: 'Viñedo nuevo' },
+  { valor: 'viejo', etiqueta: 'Viñedo viejo (en producción)', corto: 'Viñedo viejo' },
+]
+
+export const SISTEMAS_CONDUCCION = ['Parral', 'Espaldera']
 
 export const ZONAS_SUGERIDAS = [
   'Uriondo',
@@ -39,6 +48,23 @@ export const CAPAS_MAPA = {
     maxZoom: 20,
   },
 }
+
+// Debe coincidir con el cálculo de supabase/schema.sql
+export const KG_POR_QUINTAL = 46
+
+export const TANQUES = [
+  'T-01 Moscatel',
+  'T-02 Tannat',
+  'T-03 Malbec',
+  'T-04 Cabernet',
+]
+
+export const REQUISITOS_RECEPCION = [
+  { clave: 'higiene', texto: 'Uva cosechada con higiene' },
+  { clave: 'carpa_limpia', texto: 'Carpa limpia sobre la carga' },
+  { clave: 'vehiculo_autorizado', texto: 'Vehículo autorizado' },
+  { clave: 'uva_limpia', texto: 'Uva sin hojas ni tierra' },
+]
 
 const formato = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 })
 
